@@ -6,7 +6,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 plugins {
-    id("dev.architectury.loom") version "1.17.491"
+    id("dev.architectury.loom") version "1.17.495"
     id("me.modmuss50.mod-publish-plugin") version "2.0.0"
 }
 
@@ -15,6 +15,7 @@ val obfuscated = !(findProperty("fabric.loom.disableObfuscation")?.toString()?.t
 val javaVersion = (property("mod.java_version") as String).toInt()
 val minecraftDependency = property("mod.minecraft_dependency") as String
 val fabricLoaderVersion = property("deps.fabric_loader") as String
+val owoVersion = property("deps.owo") as String
 val publishing = gradle.startParameter.taskNames.any {
     it.endsWith("publishMods") || it.endsWith("publishAllVersions")
 }
@@ -95,8 +96,8 @@ dependencies {
     add(modConfiguration, "net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
     add(modConfiguration, "com.terraformersmc:modmenu:${property("deps.modmenu")}")
 
-    implementation("io.wispforest:owo-lib:0.13.1+26.3")
-    include("io.wispforest:owo-lib:0.13.1+26.3")
+    implementation("io.wispforest:owo-lib:${owoVersion}")
+    include("io.wispforest:owo-lib:${owoVersion}")
 
     implementation("com.github.CrashSystemZ:jDRPC:1.0.0")
     include("com.github.CrashSystemZ:jDRPC:1.0.0")

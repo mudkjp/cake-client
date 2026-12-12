@@ -176,6 +176,10 @@ public final class FrameCapture {
         this.inFlight.add(buffer);
 
         try {
+            //? if >=26.4 {
+            this.device.createCommandEncoder().copyTextureToBuffer(texture, buffer, 0L, 0);
+            RenderSystem.queueFencedTask(() -> this.onCopied(buffer, frame, now));
+            //?} else {
             this.device.createCommandEncoder().copyTextureToBuffer(
                     texture,
                     buffer,
@@ -183,6 +187,7 @@ public final class FrameCapture {
                     () -> this.onCopied(buffer, frame, now),
                     0
             );
+            //?}
         } catch (Throwable throwable) {
             this.inFlight.remove(buffer);
             this.freeBuffers.add(buffer);

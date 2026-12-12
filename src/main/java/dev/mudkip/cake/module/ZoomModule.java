@@ -68,7 +68,7 @@ public final class ZoomModule extends ClientModule {
         }
 
         var direction = scrollAmount > 0.0D ? 1 : -1;
-        this.scrollSteps = Mth.clamp(this.scrollSteps + direction, 0, ZoomModule.MAX_SCROLL_STEPS);
+        this.scrollSteps = Math.clamp(this.scrollSteps + direction, 0, ZoomModule.MAX_SCROLL_STEPS);
     }
 
     public float applyZoom(float fov) {
@@ -107,7 +107,7 @@ public final class ZoomModule extends ClientModule {
             this.scrollTier = this.scrollSteps;
         }
 
-        var divisor = Mth.clamp(
+        var divisor = Math.clamp(
                 ZoomModule.BASE_ZOOM * Math.pow(ZoomModule.ZOOM_PER_STEP, this.scrollTier),
                 ZoomModule.BASE_ZOOM,
                 ZoomModule.MAX_ZOOM

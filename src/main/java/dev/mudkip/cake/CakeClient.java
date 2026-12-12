@@ -65,10 +65,14 @@ public final class CakeClient implements ClientModInitializer {
     }
 
     private void registerHud() {
+        //? if >=26.4 {
+        HudElementRegistry.addLast(CakeClient.HUD_ID, this::renderHud);
+        //?} else {
         HudElementRegistry.addLast(
                 CakeClient.HUD_ID,
                 (graphics, deltaTracker) -> this.renderHud(graphics)
         );
+        //?}
     }
 
     private void renderHud(GuiGraphicsExtractor graphics) {
