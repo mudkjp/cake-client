@@ -1,0 +1,3232 @@
+diff --git a/build.gradle b/build.gradle
+index 791a114..7b11fe4 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,6 +1,6 @@
+ //file:noinspection GradlePackageVersionRange
+ plugins {
+-    id 'net.fabricmc.fabric-loom' version '1.16.3'
++    id 'net.fabricmc.fabric-loom' version '1.19.7'
+     id 'maven-publish'
+ }
+ 
+diff --git a/gradle.properties b/gradle.properties
+index 01e90f1..8903bc1 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -2,15 +2,15 @@
+ org.gradle.jvmargs=-Xmx2G
+ # Fabric Properties
+ # check these on https://fabricmc.net/develop
+-minecraft_base_version=26.3
+-minecraft_version=26.3
+-loader_version=0.19.5
++minecraft_base_version=26.4
++minecraft_version=26.4
++loader_version=0.20.1
+ # Mod Properties
+ mod_version=0.13.1
+ maven_group=io.wispforest
+ archives_base_name=owo-lib
+ # Dependencies
+-fabric_version=0.161.0+26.3
++fabric_version=0.169.3+26.4
+ 
+ # https://maven.shedaniel.me/me/shedaniel/RoughlyEnoughItems-fabric/
+ rei_version=26.2.820
+@@ -25,7 +25,7 @@ jankson_version=1.2.2
+ kdl_version=1.0.1
+ 
+ # https://maven.terraformersmc.com/releases/com/terraformersmc/modmenu
+-modmenu_version=21.0.0
++modmenu_version=22.0.0-rc.1
+ 
+ # https://maven.nucleoid.xyz/xyz/nucleoid/server-translations-api/
+ stapi_version=3.0.1+26.1
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index f50f69e..79f3414 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,5 +1,5 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.4.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.8.0-bin.zip
+ zipStoreBase=GRADLE_USER_HOME
+ zipStorePath=wrapper/dists
+diff --git a/src/main/java/io/wispforest/owo/braid/animation/Animation.java b/src/main/java/io/wispforest/owo/braid/animation/Animation.java
+index 08f12a4..9df7660 100644
+--- a/src/main/java/io/wispforest/owo/braid/animation/Animation.java
++++ b/src/main/java/io/wispforest/owo/braid/animation/Animation.java
+@@ -73,7 +73,7 @@ public class Animation {
+     private void callback(Duration delta) {
+         if (this.target == null) return;
+ 
+-        this.progress = Mth.clamp(
++        this.progress = Math.clamp(
+             this.progress + this.target.direction * delta.toNanos() / (double) this.duration.toNanos(),
+             0,
+             1
+diff --git a/src/main/java/io/wispforest/owo/braid/core/BraidGraphics.java b/src/main/java/io/wispforest/owo/braid/core/BraidGraphics.java
+index e8c86f9..cfe4b2a 100644
+--- a/src/main/java/io/wispforest/owo/braid/core/BraidGraphics.java
++++ b/src/main/java/io/wispforest/owo/braid/core/BraidGraphics.java
+@@ -1,6 +1,6 @@
+ package io.wispforest.owo.braid.core;
+ 
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.braid.core.element.BraidDashedLineElement;
+ import io.wispforest.owo.mixin.braid.Matrix3x2fStackAccessor;
+ import io.wispforest.owo.mixin.ui.access.GuiGraphicsExtractorAccessor;
+@@ -29,8 +29,8 @@ public class BraidGraphics extends OwoUIGraphics {
+         var braidContext = new BraidGraphics(
+             Minecraft.getInstance(),
+             graphics.guiRenderState,
+-            ((GuiGraphicsExtractorAccessor) graphics).owo$getMouseX(),
+-            ((GuiGraphicsExtractorAccessor) graphics).owo$getMouseY(),
++            graphics.mouseX(),
++            graphics.mouseY(),
+             ((GuiGraphicsExtractorAccessor) graphics)::owo$setDeferredTooltip,
+             surface
+         );
+@@ -58,7 +58,7 @@ public class BraidGraphics extends OwoUIGraphics {
+         builder.edge(x + width, y, x + width, y + height);
+     }
+ 
+-    public void drawDashedLine(RenderPipeline pipeline, double x1, double y1, double x2, double y2, double thiccness, double segmentLength, Color color) {
++    public void drawDashedLine(GuiPipeline pipeline, double x1, double y1, double x2, double y2, double thiccness, double segmentLength, Color color) {
+         this.guiRenderState.addGuiElement(new BraidDashedLineElement(
+             color,
+             thiccness,
+diff --git a/src/main/java/io/wispforest/owo/braid/core/BraidRenderPipelines.java b/src/main/java/io/wispforest/owo/braid/core/BraidRenderPipelines.java
+index 074c940..b72dac3 100644
+--- a/src/main/java/io/wispforest/owo/braid/core/BraidRenderPipelines.java
++++ b/src/main/java/io/wispforest/owo/braid/core/BraidRenderPipelines.java
+@@ -1,27 +1,22 @@
+ package io.wispforest.owo.braid.core;
+ 
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import com.mojang.blaze3d.pipeline.RenderPipeline;
+ import io.wispforest.owo.Owo;
+-import net.minecraft.client.renderer.RenderPipelines;
++import io.wispforest.owo.ui.core.OwoUIPipelines;
+ import org.jetbrains.annotations.ApiStatus;
+ 
+ public class BraidRenderPipelines {
+-    public static final RenderPipeline TEXTURED_DEFAULT = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+-        .withLocation(Owo.id("pipeline/braid_textured_default"))
+-        .build();
++    public static final RenderPipeline TEXTURED_DEFAULT = textured("pipeline/braid_textured_default");
++    public static final RenderPipeline TEXTURED_NEAREST = textured("pipeline/braid_textured_nearest");
++    public static final RenderPipeline TEXTURED_BILINEAR = textured("pipeline/braid_textured_bilinear");
+ 
+-    public static final RenderPipeline TEXTURED_NEAREST = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+-        .withLocation(Owo.id("pipeline/braid_textured_nearest"))
+-        .build();
+-
+-    public static final RenderPipeline TEXTURED_BILINEAR = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+-        .withLocation(Owo.id("pipeline/braid_textured_bilinear"))
+-        .build();
++    private static RenderPipeline textured(String path) {
++        return RenderPipeline.builder(OwoUIPipelines.GUI_TEXTURED_SNIPPET)
++            .withLocation(Owo.id(path))
++            .build();
++    }
+ 
+     @ApiStatus.Internal
+     public static void register() {
+-        RenderPipelines.register(TEXTURED_DEFAULT);
+-        RenderPipelines.register(TEXTURED_NEAREST);
+-        RenderPipelines.register(TEXTURED_BILINEAR);
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/braid/core/BraidScreen.java b/src/main/java/io/wispforest/owo/braid/core/BraidScreen.java
+index 6e49b18..6730428 100644
+--- a/src/main/java/io/wispforest/owo/braid/core/BraidScreen.java
++++ b/src/main/java/io/wispforest/owo/braid/core/BraidScreen.java
+@@ -54,10 +54,10 @@ public class BraidScreen extends Screen implements DisposableScreen {
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+-        super.extractRenderState(graphics, mouseX, mouseY, delta);
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        super.extractRenderState(graphics);
+ 
+-        this.eventBinding.add(new MouseMoveEvent(mouseX, mouseY));
++        this.eventBinding.add(new MouseMoveEvent(graphics.mouseX(), graphics.mouseY()));
+         this.state.processEvents(
+             this.minecraft.getDeltaTracker().getGameTimeDeltaTicks()
+         );
+diff --git a/src/main/java/io/wispforest/owo/braid/core/BraidWindow.java b/src/main/java/io/wispforest/owo/braid/core/BraidWindow.java
+index f83f1a4..3ce4a34 100644
+--- a/src/main/java/io/wispforest/owo/braid/core/BraidWindow.java
++++ b/src/main/java/io/wispforest/owo/braid/core/BraidWindow.java
+@@ -82,7 +82,8 @@ public class BraidWindow implements Surface {
+             false,
+             title,
+             ((MinecraftAccessor) Minecraft.getInstance()).owo$getMonitorManager(),
+-            WindowMixin.owo$getBackend());
++            WindowMixin.owo$getBackend(),
++            RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSizeForFormat(GpuFormat.RGBA8_UNORM));
+ 
+         this.swapchain = new SurfaceSwapchain();
+         this.cursorController = new CursorController(this.backendWindow.handle());
+@@ -322,7 +323,7 @@ public class BraidWindow implements Surface {
+ 
+     private final class SurfaceSwapchain implements Swapchain {
+ 
+-        private final GpuSurface backendWindowSurface = RenderSystem.getDevice().createSurface(backendWindow.handle(), backendWindow::isIconified);
++        private final GpuSurface backendWindowSurface = RenderSystem.getDevice().createSurface(backendWindow.handle(), backendWindow::isIconified, false);
+         private boolean surfaceValid = false;
+ 
+         @Override
+diff --git a/src/main/java/io/wispforest/owo/braid/core/Constraints.java b/src/main/java/io/wispforest/owo/braid/core/Constraints.java
+index 24223d9..2abd2c7 100644
+--- a/src/main/java/io/wispforest/owo/braid/core/Constraints.java
++++ b/src/main/java/io/wispforest/owo/braid/core/Constraints.java
+@@ -121,10 +121,10 @@ public record Constraints(double minWidth, double minHeight, double maxWidth, do
+         }
+ 
+         return new Constraints(
+-            Mth.clamp(this.minWidth, other.minWidth, other.maxWidth),
+-            Mth.clamp(this.minHeight, other.minHeight, other.maxHeight),
+-            Mth.clamp(this.maxWidth, other.minWidth, other.maxWidth),
+-            Mth.clamp(this.maxHeight, other.minHeight, other.maxHeight)
++            Math.clamp(this.minWidth, other.minWidth, other.maxWidth),
++            Math.clamp(this.minHeight, other.minHeight, other.maxHeight),
++            Math.clamp(this.maxWidth, other.minWidth, other.maxWidth),
++            Math.clamp(this.maxHeight, other.minHeight, other.maxHeight)
+         );
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/braid/core/Size.java b/src/main/java/io/wispforest/owo/braid/core/Size.java
+index d3f533a..1db6811 100644
+--- a/src/main/java/io/wispforest/owo/braid/core/Size.java
++++ b/src/main/java/io/wispforest/owo/braid/core/Size.java
+@@ -57,8 +57,8 @@ public record Size(double width, double height) {
+ 
+     public Size constrained(Constraints constraints) {
+         return new Size(
+-            Mth.clamp(this.width, constraints.minWidth(), constraints.maxWidth()),
+-            Mth.clamp(this.height, constraints.minHeight(), constraints.maxHeight())
++            Math.clamp(this.width, constraints.minWidth(), constraints.maxWidth()),
++            Math.clamp(this.height, constraints.minHeight(), constraints.maxHeight())
+         );
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/io/wispforest/owo/braid/core/TextureSurface.java b/src/main/java/io/wispforest/owo/braid/core/TextureSurface.java
+index cc8196f..4de3731 100644
+--- a/src/main/java/io/wispforest/owo/braid/core/TextureSurface.java
++++ b/src/main/java/io/wispforest/owo/braid/core/TextureSurface.java
+@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.GpuFormat;
+ import com.mojang.blaze3d.pipeline.TextureTarget;
+ import com.mojang.blaze3d.systems.RenderSystem;
+ import com.mojang.renderpearl.api.textures.FilterMode;
++import com.mojang.renderpearl.api.textures.GpuSampler;
+ import com.mojang.renderpearl.api.textures.GpuTextureView;
+ import io.wispforest.owo.Owo;
+ import io.wispforest.owo.braid.core.cursor.CursorStyle;
+@@ -12,7 +13,8 @@ import io.wispforest.owo.braid.util.BraidGuiRenderer;
+ import io.wispforest.owo.util.EventSource;
+ import io.wispforest.owo.util.EventStream;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.texture.AbstractTexture;
++import net.minecraft.client.renderer.texture.ExternalTextureProvider;
++import net.minecraft.client.renderer.texture.TextureHandle;
+ import net.minecraft.resources.Identifier;
+ 
+ import java.util.UUID;
+@@ -36,7 +38,7 @@ public class TextureSurface implements Surface {
+         this.registeredTexture = new TextureSurfaceTexture();
+         this.registeredTextureId = Owo.id("texture_surface_" + UUID.randomUUID());
+ 
+-        Minecraft.getInstance().getTextureManager().register(this.registeredTextureId, this.registeredTexture);
++        Minecraft.getInstance().getTextureManager().registerProvider(this.registeredTextureId, new ExternalTextureProvider(this.registeredTexture, (id, path) -> {}));
+     }
+ 
+     public void resize(int width, int height) {
+@@ -109,7 +111,10 @@ public class TextureSurface implements Surface {
+ 
+     // ---
+ 
+-    public class TextureSurfaceTexture extends AbstractTexture {
++    public class TextureSurfaceTexture implements TextureHandle {
++
++        private GpuTextureView textureView;
++        private final GpuSampler sampler;
+ 
+         public TextureSurfaceTexture() {
+             this.sync();
+@@ -117,11 +122,17 @@ public class TextureSurface implements Surface {
+         }
+ 
+         private void sync() {
+-             this.texture = TextureSurface.this.target.getColorTexture();
+-             this.textureView = TextureSurface.this.target.getColorTextureView();
++            this.textureView = TextureSurface.this.target.getColorTextureView();
+         }
+ 
+         @Override
+-        public void close() {}
++        public GpuTextureView textureView() {
++            return this.textureView;
++        }
++
++        @Override
++        public GpuSampler sampler() {
++            return this.sampler;
++        }
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/braid/core/element/BraidDashedLineElement.java b/src/main/java/io/wispforest/owo/braid/core/element/BraidDashedLineElement.java
+index 3b350c9..7270bc7 100644
+--- a/src/main/java/io/wispforest/owo/braid/core/element/BraidDashedLineElement.java
++++ b/src/main/java/io/wispforest/owo/braid/core/element/BraidDashedLineElement.java
+@@ -1,6 +1,6 @@
+ package io.wispforest.owo.braid.core.element;
+ 
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import io.wispforest.owo.braid.core.Color;
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+@@ -13,7 +13,7 @@ public record BraidDashedLineElement(
+     Color color,
+     double thiccness,
+     double segmentLength,
+-    RenderPipeline pipeline,
++    GuiPipeline pipeline,
+     Matrix3x2f pose,
+     ScreenRectangle bounds,
+     ScreenRectangle scissorArea
+@@ -46,7 +46,7 @@ public record BraidDashedLineElement(
+     }
+ 
+     @Override
+-    public RenderPipeline pipeline() {
++    public GuiPipeline pipeline() {
+         return this.pipeline;
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/braid/display/BraidDisplay.java b/src/main/java/io/wispforest/owo/braid/display/BraidDisplay.java
+index ad7aa6f..856daa7 100644
+--- a/src/main/java/io/wispforest/owo/braid/display/BraidDisplay.java
++++ b/src/main/java/io/wispforest/owo/braid/display/BraidDisplay.java
+@@ -2,7 +2,9 @@ package io.wispforest.owo.braid.display;
+ 
+ import com.mojang.renderpearl.api.pipeline.BlendFunction;
+ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
++import com.mojang.blaze3d.pipeline.RenderPipeline;
++import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import io.wispforest.owo.Owo;
+ import io.wispforest.owo.braid.core.AppState;
+@@ -11,7 +13,8 @@ import io.wispforest.owo.braid.core.TextureSurface;
+ import io.wispforest.owo.braid.framework.widget.Widget;
+ import io.wispforest.owo.mixin.braid.RenderTypeInvoker;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.BindGroupLayouts;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.rendertype.RenderSetup;
+ import net.minecraft.client.renderer.rendertype.RenderType;
+@@ -74,7 +77,15 @@ public class BraidDisplay {
+ 
+     // ---
+ 
+-    public static final RenderPipeline PIPELINE = RenderPipeline.builder(RenderPipelines.BLOCK_SNIPPET)
++    public static final RenderPipeline PIPELINE = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
++        .withBindGroupLayout(BindGroupLayouts.PROJECTION)
++        .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
++        .withBindGroupLayout(BindGroupLayouts.FOG)
++        .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
++        .withVertexBinding(0, DefaultVertexFormat.BLOCK)
++        .withPrimitiveTopology(PrimitiveTopology.QUADS)
++        .withVertexShader("core/block")
++        .withFragmentShader("core/block")
+         .withLocation(Owo.id("pipeline/braid_display"))
+         .withShaderDefine("ALPHA_CUTOUT", 0.1F)
+         .withCull(false)
+@@ -83,7 +94,7 @@ public class BraidDisplay {
+ 
+     private static final Function<TextureSurface, RenderType> RENDER_TYPE = surface -> RenderTypeInvoker.owo$of(
+         Owo.id("braid_display").toString(),
+-        RenderSetup.builder(PIPELINE)
++        RenderSetup.nonOitBuilder(PIPELINE)
+             .withTexture("Sampler0", surface.registeredTextureId)
+             .useLightmap()
+             .createRenderSetup()
+diff --git a/src/main/java/io/wispforest/owo/braid/util/BraidHudElement.java b/src/main/java/io/wispforest/owo/braid/util/BraidHudElement.java
+index b2fef9f..6453352 100644
+--- a/src/main/java/io/wispforest/owo/braid/util/BraidHudElement.java
++++ b/src/main/java/io/wispforest/owo/braid/util/BraidHudElement.java
+@@ -7,7 +7,6 @@ import io.wispforest.owo.braid.core.Surface;
+ import io.wispforest.owo.braid.framework.widget.Widget;
+ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+-import net.minecraft.client.DeltaTracker;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import org.jetbrains.annotations.Nullable;
+@@ -34,7 +33,7 @@ public class BraidHudElement implements HudElement {
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
+         if (this.app == null) {
+             if (!Owo.DEBUG) {
+                 return;
+@@ -43,7 +42,7 @@ public class BraidHudElement implements HudElement {
+             throw new IllegalStateException("tried to render a BraidHudElement before it was initialized");
+         }
+ 
+-        this.app.processEvents(deltaTracker.getGameTimeDeltaTicks());
++        this.app.processEvents(graphics.partialTicks());
+         this.app.draw(graphics);
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/SpriteWidget.java b/src/main/java/io/wispforest/owo/braid/widgets/SpriteWidget.java
+index 8141656..381dc9b 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/SpriteWidget.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/SpriteWidget.java
+@@ -1,12 +1,12 @@
+ package io.wispforest.owo.braid.widgets;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.braid.core.BraidGraphics;
+ import io.wispforest.owo.braid.core.Constraints;
+ import io.wispforest.owo.braid.core.Size;
+ import io.wispforest.owo.braid.framework.instance.LeafWidgetInstance;
+ import io.wispforest.owo.braid.framework.widget.LeafInstanceWidget;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ import net.minecraft.client.renderer.texture.TextureManager;
+ import net.minecraft.client.resources.model.sprite.Material;
+@@ -90,7 +90,7 @@ public class SpriteWidget extends LeafInstanceWidget {
+         @Override
+         public void draw(BraidGraphics graphics) {
+             graphics.blitSprite(
+-                RenderPipelines.GUI_TEXTURED,
++                GuiPipeline.TEXTURED,
+                 this.sprite,
+                 0,
+                 0,
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/basic/ConstraintWidget.java b/src/main/java/io/wispforest/owo/braid/widgets/basic/ConstraintWidget.java
+index a8db738..fadc95c 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/basic/ConstraintWidget.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/basic/ConstraintWidget.java
+@@ -45,12 +45,12 @@ public abstract class ConstraintWidget extends SingleChildInstanceWidget {
+ 
+         @Override
+         protected double measureIntrinsicWidth(double height) {
+-            return Mth.clamp(this.child.getIntrinsicWidth(height), this.widget.constraints().minWidth(), this.widget.constraints().maxWidth());
++            return Math.clamp(this.child.getIntrinsicWidth(height), this.widget.constraints().minWidth(), this.widget.constraints().maxWidth());
+         }
+ 
+         @Override
+         protected double measureIntrinsicHeight(double width) {
+-            return Mth.clamp(this.child.getIntrinsicHeight(width), this.widget.constraints().minHeight(), this.widget.constraints().maxHeight());
++            return Math.clamp(this.child.getIntrinsicHeight(width), this.widget.constraints().minHeight(), this.widget.constraints().maxHeight());
+         }
+ 
+         @Override
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/basic/TextureWidget.java b/src/main/java/io/wispforest/owo/braid/widgets/basic/TextureWidget.java
+index 24a0b39..d6d98e8 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/basic/TextureWidget.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/basic/TextureWidget.java
+@@ -5,6 +5,7 @@ import io.wispforest.owo.braid.framework.instance.InstanceHost;
+ import io.wispforest.owo.braid.framework.instance.OptionalChildWidgetInstance;
+ import io.wispforest.owo.braid.framework.widget.OptionalChildInstanceWidget;
+ import io.wispforest.owo.braid.framework.widget.Widget;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.Nullable;
+ 
+@@ -75,7 +76,7 @@ public class TextureWidget extends OptionalChildInstanceWidget {
+         }
+ 
+         private void refreshTextureSize() {
+-            var texture = this.host().client().getTextureManager().getTexture(widget.texture).getTexture();
++            var texture = this.host().client().getTextureManager().getTexture(widget.texture).textureView();
+             var newTextureSize = Size.of(
+                 texture.getWidth(0),
+                 texture.getHeight(0)
+@@ -152,7 +153,7 @@ public class TextureWidget extends OptionalChildInstanceWidget {
+             };
+ 
+             graphics.blit(
+-                pipeline,
++                GuiPipeline.of(() -> pipeline),
+                 this.widget.texture,
+                 0, 0, 0, 0,
+                 quadWidth, quadHeight,
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/cycle/Cycler.java b/src/main/java/io/wispforest/owo/braid/widgets/cycle/Cycler.java
+index effeaff..d782d3a 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/cycle/Cycler.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/cycle/Cycler.java
+@@ -54,7 +54,7 @@ public class Cycler<T> extends StatelessWidget {
+             this.values.get(this.currentIndex),
+             this.currentIndex,
+             amount -> {
+-                var newIndex = this.wrap ? Mth.positiveModulo(this.currentIndex + amount, this.values.size()) : Mth.clamp(this.currentIndex + amount, 0, this.values.size() - 1);
++                var newIndex = this.wrap ? Mth.positiveModulo(this.currentIndex + amount, this.values.size()) : Math.clamp(this.currentIndex + amount, 0, this.values.size() - 1);
+                 if (newIndex == this.currentIndex) return false;
+                 this.onChanged.cycle(this.values.get(newIndex), newIndex);
+                 return true;
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/grid/Grid.java b/src/main/java/io/wispforest/owo/braid/widgets/grid/Grid.java
+index 6c57d11..32c7614 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/grid/Grid.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/grid/Grid.java
+@@ -1,5 +1,6 @@
+ package io.wispforest.owo.braid.widgets.grid;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import io.wispforest.owo.braid.core.*;
+ import io.wispforest.owo.braid.framework.instance.InspectorProperty;
+@@ -10,7 +11,6 @@ import io.wispforest.owo.braid.framework.widget.Widget;
+ import io.wispforest.owo.braid.widgets.basic.Padding;
+ import io.wispforest.owo.ui.core.OwoUIGraphics;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.FontDescription;
+ import net.minecraft.util.Mth;
+@@ -204,7 +204,7 @@ public class Grid extends MultiChildInstanceWidget {
+             for (int i = 0; i < verticalSizes.length; i++) {
+                 if (i > 0) {
+                     graphics.drawDashedLine(
+-                        RenderPipelines.GUI,
++                        GuiPipeline.DEFAULT,
+                         0, verticalPos, this.transform.width(), verticalPos,
+                         1, 2, frameColor
+                     );
+@@ -223,7 +223,7 @@ public class Grid extends MultiChildInstanceWidget {
+             for (int i = 0; i < horizontalSizes.length; i++) {
+                 if (i > 0) {
+                     graphics.drawDashedLine(
+-                        RenderPipelines.GUI,
++                        GuiPipeline.DEFAULT,
+                         horizontalPos, 0, horizontalPos, this.transform.height(),
+                         1, 2, frameColor
+                     );
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/owoui/OwoUIWidgetWrapper.java b/src/main/java/io/wispforest/owo/braid/widgets/owoui/OwoUIWidgetWrapper.java
+index 537f529..cb908a3 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/owoui/OwoUIWidgetWrapper.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/owoui/OwoUIWidgetWrapper.java
+@@ -150,7 +150,7 @@ public class OwoUIWidgetWrapper extends LeafInstanceWidget {
+         }
+ 
+         public boolean onKeyDown(int keyCode, KeyModifiers modifiers) {
+-            return this.widget.rootComponent.onKeyPress(new KeyEvent(keyCode, SDLKeyboard.SDL_GetKeyFromScancode(keyCode, (short) 0, false), modifiers.bitMask()));
++            return this.widget.rootComponent.onKeyPress(new KeyEvent(keyCode, SDLKeyboard.SDL_GetKeyFromScancode(keyCode, (short) 0, false), modifiers.bitMask(), false));
+         }
+ 
+         public boolean onChar(int charCode, KeyModifiers modifiers) {
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/scroll/ScrollController.java b/src/main/java/io/wispforest/owo/braid/widgets/scroll/ScrollController.java
+index 90fe33d..30466ef 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/scroll/ScrollController.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/scroll/ScrollController.java
+@@ -67,7 +67,7 @@ public class ScrollController extends Listenable {
+     }
+ 
+     private double clampOffset(double offset) {
+-        return Mth.clamp(offset, 0, this.maxOffset);
++        return Math.clamp(offset, 0, this.maxOffset);
+     }
+ 
+     public double offset() {
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/slider/drag/RawDrag.java b/src/main/java/io/wispforest/owo/braid/widgets/slider/drag/RawDrag.java
+index b14edf7..9e3b426 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/slider/drag/RawDrag.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/slider/drag/RawDrag.java
+@@ -267,7 +267,7 @@ public class RawDrag extends StatefulWidget {
+                     newValue = min + offset;
+                 }
+             } else {
+-                newValue = Mth.clamp(newValue, min, max);
++                newValue = Math.clamp(newValue, min, max);
+             }
+             var step = widget.step;
+             newValue = step != null ? Math.round(newValue / step) * step : newValue;
+@@ -279,7 +279,7 @@ public class RawDrag extends StatefulWidget {
+                     newValue = min + offset;
+                 }
+             } else {
+-                newValue = Mth.clamp(newValue, min, max);
++                newValue = Math.clamp(newValue, min, max);
+             }
+             widget.onChanged.accept(newValue);
+         }
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/slider/range/RangeSlider.java b/src/main/java/io/wispforest/owo/braid/widgets/slider/range/RangeSlider.java
+index 81985a6..25ebe87 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/slider/range/RangeSlider.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/slider/range/RangeSlider.java
+@@ -372,10 +372,10 @@ public class RangeSlider extends StatefulWidget {
+ 
+             if (grabbedHandle == Handle.MAX) {
+                 var denom = Math.max(1, constraints.maxFiniteOrMinOnAxis(widget.axis) - this.maxHandleSize * 2);
+-                return Mth.clamp((coordinate - this.maxHandleSize * 1.5) / denom, 0, 1);
++                return Math.clamp((coordinate - this.maxHandleSize * 1.5) / denom, 0, 1);
+             } else {
+                 var denom = Math.max(1, constraints.maxFiniteOrMinOnAxis(widget.axis) - this.minHandleSize * 2);
+-                return Mth.clamp((coordinate - this.minHandleSize / 2) / denom, 0, 1);
++                return Math.clamp((coordinate - this.minHandleSize / 2) / denom, 0, 1);
+             }
+         }
+ 
+@@ -390,11 +390,11 @@ public class RangeSlider extends StatefulWidget {
+             if (this.grabbedHandle == Handle.MIN) {
+                 var upper = newNormalizedMax - minRangeNorm;
+                 var lower = maxRangeNorm >= 0 ? newNormalizedMax - maxRangeNorm : 0;
+-                newNormalizedMin = Mth.clamp(normalizedValue, Math.max(0, lower), Math.max(0, upper));
++                newNormalizedMin = Math.clamp(normalizedValue, Math.max(0, lower), Math.max(0, upper));
+             } else if (this.grabbedHandle == Handle.MAX) {
+                 var lower = newNormalizedMin + minRangeNorm;
+                 var upper = maxRangeNorm >= 0 ? newNormalizedMin + maxRangeNorm : 1;
+-                newNormalizedMax = Mth.clamp(normalizedValue, Math.min(1, lower), Math.min(1, upper));
++                newNormalizedMax = Math.clamp(normalizedValue, Math.min(1, lower), Math.min(1, upper));
+             }
+ 
+             this.applyValue(newNormalizedMin, newNormalizedMax);
+@@ -418,18 +418,18 @@ public class RangeSlider extends StatefulWidget {
+                 case MIN -> {
+                     var maxCap = this.normalizedMax - minRangeNorm;
+                     var minCap = maxRangeNorm >= 0 ? this.normalizedMax - maxRangeNorm : 0;
+-                    var newMin = Mth.clamp(this.dragValue, Math.max(0, minCap), Math.max(0, maxCap));
++                    var newMin = Math.clamp(this.dragValue, Math.max(0, minCap), Math.max(0, maxCap));
+                     this.applyValue(newMin, this.normalizedMax);
+                 }
+                 case MAX -> {
+                     var minCap = this.normalizedMin + minRangeNorm;
+                     var maxCap = maxRangeNorm >= 0 ? this.normalizedMin + maxRangeNorm : 1;
+-                    var newMax = Mth.clamp(this.dragValue, Math.min(1, minCap), Math.min(1, maxCap));
++                    var newMax = Math.clamp(this.dragValue, Math.min(1, minCap), Math.min(1, maxCap));
+                     this.applyValue(this.normalizedMin, newMax);
+                 }
+                 case BOTH -> {
+                     var width = this.dragWidth;
+-                    this.dragValue = Mth.clamp(this.dragValue, 0, 1 - width);
++                    this.dragValue = Math.clamp(this.dragValue, 0, 1 - width);
+                     var newMin = this.dragValue;
+                     var newMax = newMin + width;
+                     this.applyValue(newMin, newMax);
+@@ -448,14 +448,14 @@ public class RangeSlider extends StatefulWidget {
+             if (target == Handle.MIN) {
+                 var upper = newMax - minRangeNorm;
+                 var lower = maxRangeNorm >= 0 ? newMax - maxRangeNorm : 0;
+-                newMin = Mth.clamp(newMin + delta, Math.max(0, lower), Math.max(0, upper));
++                newMin = Math.clamp(newMin + delta, Math.max(0, lower), Math.max(0, upper));
+             } else if (target == Handle.MAX) {
+                 var lower = newMin + minRangeNorm;
+                 var upper = maxRangeNorm >= 0 ? newMin + maxRangeNorm : 1;
+-                newMax = Mth.clamp(newMax + delta, Math.min(1, lower), Math.min(1, upper));
++                newMax = Math.clamp(newMax + delta, Math.min(1, lower), Math.min(1, upper));
+             } else {
+-                newMin = Mth.clamp(newMin + delta, 0, 1);
+-                newMax = Mth.clamp(newMax + delta, 0, 1);
++                newMin = Math.clamp(newMin + delta, 0, 1);
++                newMax = Math.clamp(newMax + delta, 0, 1);
+             }
+             this.applyValue(newMin, newMax);
+         }
+@@ -472,8 +472,8 @@ public class RangeSlider extends StatefulWidget {
+                 newMaxValue = Math.round(newMaxValue / step) * step;
+             }
+ 
+-            newMinValue = Mth.clamp(newMinValue, widget.min, widget.max);
+-            newMaxValue = Mth.clamp(newMaxValue, widget.min, widget.max);
++            newMinValue = Math.clamp(newMinValue, widget.min, widget.max);
++            newMaxValue = Math.clamp(newMaxValue, widget.min, widget.max);
+ 
+             widget.onChanged.accept(newMinValue, newMaxValue);
+         }
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/slider/slider/Slider.java b/src/main/java/io/wispforest/owo/braid/widgets/slider/slider/Slider.java
+index e9ee435..ff431eb 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/slider/slider/Slider.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/slider/slider/Slider.java
+@@ -205,7 +205,7 @@ public class Slider extends StatefulWidget {
+                         ? content
+                         : new Incrementor(
+                             widget.axis,
+-                            increment -> this.applyValue(Mth.clamp(this.normalizedValue + this.incrementStep * increment, 0, 1)),
++                            increment -> this.applyValue(Math.clamp(this.normalizedValue + this.incrementStep * increment, 0, 1)),
+                             new MouseArea(
+                                 mouseArea -> mouseArea
+                                     //TODO: decide what to do with buttons here
+@@ -254,14 +254,14 @@ public class Slider extends StatefulWidget {
+         protected void move(Constraints constraints, double dx, double dy) {
+             this.dragValue += this.widget().axis.choose(dx, dy) / (constraints.maxFiniteOrMinOnAxis(this.widget().axis) - this.handleSize);
+ 
+-            this.applyValue(Mth.clamp(this.dragValue, 0, 1));
++            this.applyValue(Math.clamp(this.dragValue, 0, 1));
+         }
+ 
+         protected double setAbsolute(Constraints constraints, double x, double y) {
+             if (this.widget().onChanged == null) return this.normalizedValue;
+ 
+             var axis = this.widget().axis;
+-            var newNormalizedValue = Mth.clamp((axis.choose(x, y) - this.handleSize / 2) / (constraints.maxFiniteOrMinOnAxis(axis) - this.handleSize), 0, 1);
++            var newNormalizedValue = Math.clamp((axis.choose(x, y) - this.handleSize / 2) / (constraints.maxFiniteOrMinOnAxis(axis) - this.handleSize), 0, 1);
+ 
+             this.applyValue(newNormalizedValue);
+             return newNormalizedValue;
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/slider/slider/SliderFunction.java b/src/main/java/io/wispforest/owo/braid/widgets/slider/slider/SliderFunction.java
+index 2711608..8f12ef3 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/slider/slider/SliderFunction.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/slider/slider/SliderFunction.java
+@@ -33,7 +33,7 @@ public interface SliderFunction {
+                 value += offset;
+             }
+ 
+-            value = Mth.clamp(value, min, max);
++            value = Math.clamp(value, min, max);
+ 
+             var logMin = Math.log(min);
+             var logMax = Math.log(max);
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/slider/xlyder/Xlyder.java b/src/main/java/io/wispforest/owo/braid/widgets/slider/xlyder/Xlyder.java
+index b7f162e..9102a14 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/slider/xlyder/Xlyder.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/slider/xlyder/Xlyder.java
+@@ -387,8 +387,8 @@ public class Xlyder extends StatefulWidget {
+                     widget.onChanged == null || ControlsOverride.controlsDisabled(context)
+                         ? content
+                         : new Incrementor(
+-                            xIncrement -> this.applyValue(Mth.clamp(this.normalizedValue.x() + this.incrementStep.x() * xIncrement, 0, 1), null),
+-                            yIncrement -> this.applyValue(null, Mth.clamp(this.normalizedValue.y() + this.incrementStep.y() * yIncrement, 0, 1)),
++                            xIncrement -> this.applyValue(Math.clamp(this.normalizedValue.x() + this.incrementStep.x() * xIncrement, 0, 1), null),
++                            yIncrement -> this.applyValue(null, Math.clamp(this.normalizedValue.y() + this.incrementStep.y() * yIncrement, 0, 1)),
+                             new MouseArea(
+                                 mouseArea -> mouseArea
+                                     //TODO: decide what to do with buttons here
+@@ -438,8 +438,8 @@ public class Xlyder extends StatefulWidget {
+             );
+ 
+             this.applyValue(
+-                Mth.clamp(this.dragValue.x, 0, 1),
+-                Mth.clamp(this.dragValue.y, 0, 1)
++                Math.clamp(this.dragValue.x, 0, 1),
++                Math.clamp(this.dragValue.y, 0, 1)
+             );
+         }
+ 
+@@ -448,8 +448,8 @@ public class Xlyder extends StatefulWidget {
+ 
+             var handleSize = this.handleSize;
+ 
+-            var newNormalizedX = Mth.clamp((x - (handleSize.width() / 2)) / (constraints.maxWidth() - handleSize.width()), 0, 1);
+-            var newNormalizedY = Mth.clamp((y - (handleSize.height() / 2)) / (constraints.maxHeight() - handleSize.height()), 0, 1);
++            var newNormalizedX = Math.clamp((x - (handleSize.width() / 2)) / (constraints.maxWidth() - handleSize.width()), 0, 1);
++            var newNormalizedY = Math.clamp((y - (handleSize.height() / 2)) / (constraints.maxHeight() - handleSize.height()), 0, 1);
+ 
+             this.applyValue(newNormalizedX, newNormalizedY);
+             return new Vector2d(newNormalizedX, newNormalizedY);
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/splitpane/RawSplitPane.java b/src/main/java/io/wispforest/owo/braid/widgets/splitpane/RawSplitPane.java
+index 435800a..77e7743 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/splitpane/RawSplitPane.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/splitpane/RawSplitPane.java
+@@ -371,7 +371,7 @@ public class RawSplitPane extends StatefulWidget {
+                     lower = Math.max(lower, (index == numDividers - 1 ? 1 : this.controller.getRatio(index + 1)) - right.maxSize / this.contentSpace);
+             }
+ 
+-            this.controller.setRatio(index, Mth.clamp(this.dragRatio, lower, upper));
++            this.controller.setRatio(index, Math.clamp(this.dragRatio, lower, upper));
+ 
+             //In push mode, push other dividers
+             if (push) {
+@@ -405,7 +405,7 @@ public class RawSplitPane extends StatefulWidget {
+                     if (children.get(i).size == null) continue;
+                     var child = children.get(i);
+                     var original = sizes[i];
+-                    var clampedSize = Mth.clamp(original, child.minSize, child.maxSize);
++                    var clampedSize = Math.clamp(original, child.minSize, child.maxSize);
+                     remaining += original - clampedSize;
+                     sizes[i] = clampedSize;
+                     clamped[i] |= clampedSize != original;
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/splitpane/SplitController.java b/src/main/java/io/wispforest/owo/braid/widgets/splitpane/SplitController.java
+index b710d6c..c748e3e 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/splitpane/SplitController.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/splitpane/SplitController.java
+@@ -23,7 +23,7 @@ public class SplitController extends Listenable {
+     }
+ 
+     public void setRatio(int index, double ratio) {
+-        ratio = Mth.clamp(ratio, 0, 1);
++        ratio = Math.clamp(ratio, 0, 1);
+         if (this.ratios[index] == ratio) return;
+         this.ratios[index] = ratio;
+         this.notifyListeners();
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/textinput/PatternFormatter.java b/src/main/java/io/wispforest/owo/braid/widgets/textinput/PatternFormatter.java
+index dd7f9e6..01a6f50 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/textinput/PatternFormatter.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/textinput/PatternFormatter.java
+@@ -56,12 +56,12 @@ public record PatternFormatter(Pattern pattern, String replacement, boolean allo
+         }
+ 
+         if (state.newValue.selection().start() > start) {
+-            var startInRegion = Mth.clamp(state.newValue.selection().start(), start, end) - start;
++            var startInRegion = Math.clamp(state.newValue.selection().start(), start, end) - start;
+             state.selectionStart += replacement.length() - startInRegion;
+         }
+ 
+         if (state.newValue.selection().end() > start) {
+-            var endInRegion = Mth.clamp(state.newValue.selection().end(), start, end) - start;
++            var endInRegion = Math.clamp(state.newValue.selection().end(), start, end) - start;
+             state.selectionEnd += replacement.length() - endInRegion;
+         }
+     }
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/textinput/TextInput.java b/src/main/java/io/wispforest/owo/braid/widgets/textinput/TextInput.java
+index 243be7b..4ed79aa 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/textinput/TextInput.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/textinput/TextInput.java
+@@ -1,5 +1,6 @@
+ package io.wispforest.owo.braid.widgets.textinput;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import com.google.common.base.Preconditions;
+ import io.wispforest.owo.Owo;
+ import io.wispforest.owo.braid.core.*;
+@@ -10,7 +11,6 @@ import io.wispforest.owo.braid.framework.widget.LeafInstanceWidget;
+ import io.wispforest.owo.ui.core.Color;
+ import io.wispforest.owo.ui.core.OwoUIGraphics;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.Style;
+ import net.minecraft.util.CommonColors;
+@@ -152,7 +152,7 @@ public class TextInput extends LeafInstanceWidget {
+             ctx.translate(startX, lineBaseY - height);
+ 
+             var width = endX - startX;
+-            ctx.fill(RenderPipelines.GUI_TEXT_HIGHLIGHT, 0, 0, (int) width, height, CommonColors.BLUE);
++            ctx.fill(GuiPipeline.TEXT_HIGHLIGHT, 0, 0, (int) width, height, CommonColors.BLUE);
+ 
+             ctx.pop();
+         }
+@@ -275,7 +275,7 @@ public class TextInput extends LeafInstanceWidget {
+         }
+ 
+         private void moveCursorVertically(int byLines, boolean selecting) {
+-            var newLineIdx = Mth.clamp(this.cursorLocation.line + byLines, 0, this.lastTextLineIdx());
++            var newLineIdx = Math.clamp(this.cursorLocation.line + byLines, 0, this.lastTextLineIdx());
+             var currentX = this.cursorPosition().x;
+ 
+             var newLine = this.metrics.lineMetrics().get(newLineIdx);
+@@ -305,7 +305,7 @@ public class TextInput extends LeafInstanceWidget {
+         private int charIdxAt(double x, double y) {
+             var font = this.host().client().font;
+ 
+-            var clickedLine = this.metrics.lineMetrics().get(Mth.clamp((int) (y / font.lineHeight), 0, this.lastTextLineIdx()));
++            var clickedLine = this.metrics.lineMetrics().get(Math.clamp((int) (y / font.lineHeight), 0, this.lastTextLineIdx()));
+             var lineText = this.value.text().substring(clickedLine.beginIdx(), Math.min(clickedLine.endIdx(), this.value.text().length()));
+ 
+             return clickedLine.beginIdx() + font.plainSubstrByWidth(lineText, (int) x + 1).length();
+@@ -338,7 +338,7 @@ public class TextInput extends LeafInstanceWidget {
+ 
+         private char safeCharAt(int charIdx) {
+             var text = this.value.text();
+-            return !text.isEmpty() ? text.charAt(Mth.clamp(charIdx, 0, text.length() - 1)) : ' ';
++            return !text.isEmpty() ? text.charAt(Math.clamp(charIdx, 0, text.length() - 1)) : ' ';
+         }
+ 
+         private void formatAndSetValue(TextEditingValue newValue) {
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/vanilla/VanillaWidgetWrapper.java b/src/main/java/io/wispforest/owo/braid/widgets/vanilla/VanillaWidgetWrapper.java
+index bd394ee..c15e880 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/vanilla/VanillaWidgetWrapper.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/vanilla/VanillaWidgetWrapper.java
+@@ -75,15 +75,15 @@ public class VanillaWidgetWrapper<T extends Renderable & GuiEventListener> exten
+ 
+         @Override
+         public void draw(BraidGraphics graphics) {
+-            widget.wrapped.extractRenderState(graphics, (int) x, (int) y, host().client().getDeltaTracker().getGameTimeDeltaPartialTick(false));
++            widget.wrapped.extractRenderState(graphics);
+         }
+ 
+         public boolean onKeyDown(int keyCode, KeyModifiers modifiers) {
+-            return widget.wrapped.keyPressed(new KeyEvent(keyCode, 0, modifiers.bitMask()));
++            return widget.wrapped.keyPressed(new KeyEvent(keyCode, 0, modifiers.bitMask(), false));
+         }
+ 
+         public boolean onKeyUp(int keyCode, KeyModifiers modifiers) {
+-            return widget.wrapped.keyReleased(new KeyEvent(keyCode, 0, modifiers.bitMask()));
++            return widget.wrapped.keyReleased(new KeyEvent(keyCode, 0, modifiers.bitMask(), false));
+         }
+ 
+         public boolean onChar(int charCode, KeyModifiers modifiers) {
+diff --git a/src/main/java/io/wispforest/owo/braid/widgets/window/Window.java b/src/main/java/io/wispforest/owo/braid/widgets/window/Window.java
+index cd26bff..19b9b6c 100644
+--- a/src/main/java/io/wispforest/owo/braid/widgets/window/Window.java
++++ b/src/main/java/io/wispforest/owo/braid/widgets/window/Window.java
+@@ -218,8 +218,8 @@ public class Window extends StatefulWidget {
+ 
+         private void applySize(Size size) {
+             this.controller.setSize(Size.of(
+-                Mth.clamp(size.width(), this.widget().minSize.width(), this.widget().maxSize.width()),
+-                Mth.clamp(size.height(), this.widget().minSize.height(), this.widget().maxSize.height())
++                Math.clamp(size.width(), this.widget().minSize.width(), this.widget().maxSize.width()),
++                Math.clamp(size.height(), this.widget().minSize.height(), this.widget().maxSize.height())
+             ));
+         }
+ 
+diff --git a/src/main/java/io/wispforest/owo/client/OwoClient.java b/src/main/java/io/wispforest/owo/client/OwoClient.java
+index a041260..0d25f39 100644
+--- a/src/main/java/io/wispforest/owo/client/OwoClient.java
++++ b/src/main/java/io/wispforest/owo/client/OwoClient.java
+@@ -17,7 +17,6 @@ import net.fabricmc.api.EnvType;
+ import net.fabricmc.api.Environment;
+ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+ import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.server.packs.PackType;
+ import net.minecraft.util.Util;
+ import org.jetbrains.annotations.ApiStatus;
+@@ -55,7 +54,6 @@ public class OwoClient implements ClientModInitializer {
+ 
+         OwoUIPipelines.register();
+         BraidRenderPipelines.register();
+-        RenderPipelines.register(BraidDisplay.PIPELINE);
+ 
+         final var renderdocPath = System.getProperty("owo.renderdocPath");
+         if (renderdocPath != null) {
+diff --git a/src/main/java/io/wispforest/owo/client/screens/SlotGenerator.java b/src/main/java/io/wispforest/owo/client/screens/SlotGenerator.java
+index 042368d..7d463e2 100644
+--- a/src/main/java/io/wispforest/owo/client/screens/SlotGenerator.java
++++ b/src/main/java/io/wispforest/owo/client/screens/SlotGenerator.java
+@@ -16,7 +16,7 @@ public final class SlotGenerator {
+     private int horizontalSpacing = 0;
+     private int verticalSpacing = 0;
+ 
+-    private SlotFactory slotFactory = Slot::new;
++    private SlotFactory slotFactory = (container, index, x, y) -> new Slot(container, index, x, y, Slot.Section.CONTAINER);
+     private Consumer<Slot> slotConsumer;
+ 
+     private SlotGenerator(Consumer<Slot> slotConsumer, int anchorX, int anchorY) {
+@@ -83,7 +83,7 @@ public final class SlotGenerator {
+      * to the default {@link Slot#Slot(Container, int, int, int)} constructor
+      */
+     public SlotGenerator defaultSlotFactory() {
+-        this.slotFactory = Slot::new;
++        this.slotFactory = (container, index, x, y) -> new Slot(container, index, x, y, Slot.Section.CONTAINER);
+         return this;
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/client/screens/ValidatingSlot.java b/src/main/java/io/wispforest/owo/client/screens/ValidatingSlot.java
+index 6f561cc..4725fdf 100644
+--- a/src/main/java/io/wispforest/owo/client/screens/ValidatingSlot.java
++++ b/src/main/java/io/wispforest/owo/client/screens/ValidatingSlot.java
+@@ -15,7 +15,7 @@ public class ValidatingSlot extends Slot {
+     private final Predicate<ItemStack> insertCondition;
+ 
+     public ValidatingSlot(Container container, int index, int x, int y, Predicate<ItemStack> insertCondition) {
+-        super(container, index, x, y);
++        super(container, index, x, y, Slot.Section.CONTAINER);
+         this.insertCondition = insertCondition;
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/client/texture/AnimatedTextureDrawable.java b/src/main/java/io/wispforest/owo/client/texture/AnimatedTextureDrawable.java
+index 63df635..5b0fbe1 100644
+--- a/src/main/java/io/wispforest/owo/client/texture/AnimatedTextureDrawable.java
++++ b/src/main/java/io/wispforest/owo/client/texture/AnimatedTextureDrawable.java
+@@ -1,8 +1,8 @@
+ package io.wispforest.owo.client.texture;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.Renderable;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Util;
+ 
+@@ -71,12 +71,12 @@ public class AnimatedTextureDrawable implements Renderable {
+     public void render(int x, int y, GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+         this.x = x;
+         this.y = y;
+-        this.extractRenderState(context, mouseX, mouseY, delta);
++        this.extractRenderState(context);
+     }
+ 
+     @SuppressWarnings("IntegerDivisionInFloatingPointContext")
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
+         if (startTime == -1L) startTime = Util.getMillis();
+ 
+         long currentTime = Util.getMillis();
+@@ -87,6 +87,6 @@ public class AnimatedTextureDrawable implements Renderable {
+             frame = 0;
+         }
+ 
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, this.texture, x, y, (frame / rows) * metadata.frameWidth(), (frame % rows) * metadata.frameHeight(), width, height, metadata.width(), metadata.height());
++        graphics.blit(GuiPipeline.TEXTURED, this.texture, x, y, (frame / rows) * metadata.frameWidth(), (frame % rows) * metadata.frameHeight(), width, height, metadata.width(), metadata.height());
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/command/EnumArgumentType.java b/src/main/java/io/wispforest/owo/command/EnumArgumentType.java
+index ac92a87..15f3be5 100644
+--- a/src/main/java/io/wispforest/owo/command/EnumArgumentType.java
++++ b/src/main/java/io/wispforest/owo/command/EnumArgumentType.java
+@@ -8,9 +8,10 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+ import com.mojang.brigadier.suggestion.Suggestions;
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+ import io.wispforest.owo.Owo;
+-import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry;
+-import net.minecraft.commands.SharedSuggestionProvider;
+-import net.minecraft.commands.synchronization.SingletonArgumentInfo;
++import net.minecraft.commands.arguments.SerializableArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
++import net.minecraft.core.Registry;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+ 
+ import java.util.Arrays;
+@@ -25,16 +26,18 @@ import java.util.concurrent.CompletableFuture;
+  *
+  * @param <T> The {@code enum} this instance can parse
+  */
+-public class EnumArgumentType<T extends Enum<T>> implements ArgumentType<Enum<T>> {
++public class EnumArgumentType<T extends Enum<T>> implements SerializableArgument.ContextFree<Enum<T>> {
+ 
+     private final DynamicCommandExceptionType noValueException;
+     private final String noElementMessage;
+     private final Class<T> enumClass;
++    private final SerializableArgument.Type<EnumArgumentType<T>> type;
+ 
+     private EnumArgumentType(Class<T> enumClass, String noElementMessage) {
+         this.enumClass = enumClass;
+         this.noElementMessage = noElementMessage;
+         this.noValueException = new DynamicCommandExceptionType(o -> Component.literal(this.noElementMessage.replace("{}", o.toString())));
++        this.type = SerializableArgument.singletonType(this);
+     }
+ 
+     /**
+@@ -49,9 +52,7 @@ public class EnumArgumentType<T extends Enum<T>> implements ArgumentType<Enum<T>
+      * @return A new argument type that can parse instances of {@code T}
+      */
+     public static <T extends Enum<T>> EnumArgumentType<T> create(Class<T> enumClass) {
+-        final var type = new EnumArgumentType<>(enumClass, "Invalid enum value '{}'");
+-        ArgumentTypeRegistry.registerArgumentType(Owo.id("enum_" + enumClass.getName().toLowerCase(Locale.ROOT)), type.getClass(), SingletonArgumentInfo.contextFree(() -> type));
+-        return type;
++        return create(enumClass, "Invalid enum value '{}'");
+     }
+ 
+     /**
+@@ -70,26 +71,31 @@ public class EnumArgumentType<T extends Enum<T>> implements ArgumentType<Enum<T>
+      */
+     public static <T extends Enum<T>> EnumArgumentType<T> create(Class<T> enumClass, String noElementMessage) {
+         final var type = new EnumArgumentType<>(enumClass, noElementMessage);
+-        ArgumentTypeRegistry.registerArgumentType(Owo.id("enum_" + enumClass.getName().toLowerCase(Locale.ROOT)), type.getClass(), SingletonArgumentInfo.contextFree(() -> type));
++        Registry.register(BuiltInRegistries.COMMAND_ARGUMENT_TYPE, Owo.id("enum_" + enumClass.getName().toLowerCase(Locale.ROOT)), type.type);
+         return type;
+     }
+ 
+     public T get(CommandContext<?> context, String name) {
+-        return context.getArgument(name, enumClass);
++        return context.getArgument(name, this.enumClass);
++    }
++
++    @Override
++    public SerializableArgument.Type<? extends SerializableArgument.ContextFree<Enum<T>>> type() {
++        return this.type;
+     }
+ 
+     @Override
+-    public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
+-        return SharedSuggestionProvider.suggest(Arrays.stream(enumClass.getEnumConstants()).map(Enum::toString), builder);
++    public CompletableFuture<Suggestions> listSuggestions(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
++        return SuggestionContext.suggest(Arrays.stream(this.enumClass.getEnumConstants()).map(Enum::toString), builder);
+     }
+ 
+     @Override
+-    public T parse(StringReader reader) throws CommandSyntaxException {
++    public Enum<T> parse(StringReader reader) throws CommandSyntaxException {
+         final var name = reader.readString();
+         try {
+-            return Enum.valueOf(enumClass, name);
++            return Enum.valueOf(this.enumClass, name);
+         } catch (IllegalArgumentException e) {
+-            throw noValueException.create(name);
++            throw this.noValueException.create(name);
+         }
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/command/debug/MakeLootContainerCommand.java b/src/main/java/io/wispforest/owo/command/debug/MakeLootContainerCommand.java
+index 0205571..4f8723f 100644
+--- a/src/main/java/io/wispforest/owo/command/debug/MakeLootContainerCommand.java
++++ b/src/main/java/io/wispforest/owo/command/debug/MakeLootContainerCommand.java
+@@ -5,7 +5,8 @@ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import net.minecraft.commands.CommandBuildContext;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.arguments.ResourceOrIdArgument;
++import net.minecraft.commands.arguments.LootTableArgument;
++import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+ import net.minecraft.commands.arguments.item.ItemArgument;
+ 
+ import static net.minecraft.commands.Commands.argument;
+@@ -15,8 +16,8 @@ public class MakeLootContainerCommand {
+ 
+     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext registryAccess) {
+         dispatcher.register(literal("make-loot-container")
+-                .then(argument("item", ItemArgument.item(registryAccess))
+-                        .then(argument("loot_table", ResourceOrIdArgument.lootTable(registryAccess))
++                .then(argument("item", ItemArgument.item())
++                        .then(argument("loot_table", LootTableArgument.lootTable(LootContextParamSets.ALL_PARAMS))
+                                 .executes(MakeLootContainerCommand::execute))));
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/command/debug/OwoDebugCommands.java b/src/main/java/io/wispforest/owo/command/debug/OwoDebugCommands.java
+index 3b129a5..f101ebc 100644
+--- a/src/main/java/io/wispforest/owo/command/debug/OwoDebugCommands.java
++++ b/src/main/java/io/wispforest/owo/command/debug/OwoDebugCommands.java
+@@ -23,7 +23,7 @@ import net.fabricmc.loader.api.FabricLoader;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.minecraft.commands.arguments.IdentifierArgument;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.registries.BuiltInRegistries;
+@@ -49,7 +49,7 @@ public class OwoDebugCommands {
+         EnumArgumentType.create(Level.class, "'{}' is not a valid logging level");
+ 
+     private static final SuggestionProvider<CommandSourceStack> POI_TYPES =
+-        (context, builder) -> SharedSuggestionProvider.suggestResource(BuiltInRegistries.POINT_OF_INTEREST_TYPE.keySet(), builder);
++        (context, builder) -> SuggestionContext.suggestResource(BuiltInRegistries.POINT_OF_INTEREST_TYPE.keySet(), builder);
+ 
+     private static final SimpleCommandExceptionType NO_POI_TYPE = new SimpleCommandExceptionType(Component.nullToEmpty("Invalid POI type"));
+     public static final int GENERAL_PURPLE = 0xB983FF;
+@@ -59,7 +59,7 @@ public class OwoDebugCommands {
+     public static void register() {
+         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+ 
+-            dispatcher.register(literal("logger").then(argument("level", LEVEL_ARGUMENT_TYPE).executes(context -> {
++            dispatcher.register(literal("logger").then(argument("level", LEVEL_ARGUMENT_TYPE.toBrigadier()).executes(context -> {
+                 final var level = LEVEL_ARGUMENT_TYPE.get(context, "level");
+                 LogUtils.configureRootLoggingLevel(level);
+ 
+@@ -148,7 +148,7 @@ public class OwoDebugCommands {
+     public static class Client {
+ 
+         private static final SuggestionProvider<FabricClientCommandSource> LOADED_UI_MODELS =
+-            (context, builder) -> SharedSuggestionProvider.suggestResource(UIModelLoader.allLoadedModels(), builder);
++            (context, builder) -> SuggestionContext.suggestResource(UIModelLoader.allLoadedModels(), builder);
+ 
+         private static final SimpleCommandExceptionType NO_SUCH_UI_MODEL = new SimpleCommandExceptionType(Component.literal("No such UI model is loaded"));
+ 
+diff --git a/src/main/java/io/wispforest/owo/compat/rei/ReiUIAdapter.java b/src/main/java/io/wispforest/owo/compat/rei/ReiUIAdapter.java
+index 5d7cec1..47c5a6f 100644
+--- a/src/main/java/io/wispforest/owo/compat/rei/ReiUIAdapter.java
++++ b/src/main/java/io/wispforest/owo/compat/rei/ReiUIAdapter.java
+@@ -10,6 +10,7 @@ import me.shedaniel.rei.api.client.gui.widgets.Widget;
+ import me.shedaniel.rei.api.client.gui.widgets.WidgetWithBounds;
+ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+ import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.events.GuiEventListener;
+ import net.minecraft.client.input.CharacterEvent;
+ import net.minecraft.client.input.KeyEvent;
+@@ -35,8 +36,8 @@ public class ReiUIAdapter<T extends ParentUIComponent> extends Widget {
+ 
+         if (screenWithREI != null) {
+             ScreenEvents.remove(screenWithREI).register(screen -> this.adapter.dispose());
+-            ScreenEvents.afterExtract(screenWithREI).register((screen, drawContext, mouseX, mouseY, tickDelta) -> {
+-                this.adapter.drawTooltip(drawContext, mouseX, mouseY, tickDelta);
++            ScreenEvents.afterExtract(screenWithREI).register((screen, drawContext) -> {
++                this.adapter.drawTooltip(drawContext, drawContext.mouseX(), drawContext.mouseY(), drawContext.partialTicks());
+             });
+         }
+     }
+@@ -99,6 +100,13 @@ public class ReiUIAdapter<T extends ParentUIComponent> extends Widget {
+         return this.adapter.charTyped(input);
+     }
+ 
++    @Override
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        graphics.enableScissor(this.adapter.x(), this.adapter.y(), this.adapter.width(), this.adapter.height());
++        this.adapter.extractRenderState(graphics);
++        graphics.disableScissor();
++    }
++
+     @Override
+     public void render(GuiGraphics context, int mouseX, int mouseY, float partialTicks) {
+         context.enableScissor(this.adapter.x(), this.adapter.y(), this.adapter.width(), this.adapter.height());
+diff --git a/src/main/java/io/wispforest/owo/config/OwoConfigCommand.java b/src/main/java/io/wispforest/owo/config/OwoConfigCommand.java
+index 36a0a8b..481f00f 100644
+--- a/src/main/java/io/wispforest/owo/config/OwoConfigCommand.java
++++ b/src/main/java/io/wispforest/owo/config/OwoConfigCommand.java
+@@ -17,7 +17,7 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.commands.CommandBuildContext;
+-import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.minecraft.network.chat.Component;
+ import org.jetbrains.annotations.ApiStatus;
+ 
+@@ -55,7 +55,7 @@ public class OwoConfigCommand {
+         public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
+             var configNames = new ArrayList<String>();
+             ConfigScreenProviders.forEach((s, screenFunction) -> configNames.add(s));
+-            return SharedSuggestionProvider.suggest(configNames, builder);
++            return SuggestionContext.suggest(configNames, builder);
+         }
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/itemgroup/Icon.java b/src/main/java/io/wispforest/owo/itemgroup/Icon.java
+index 2277a89..42427b5 100644
+--- a/src/main/java/io/wispforest/owo/itemgroup/Icon.java
++++ b/src/main/java/io/wispforest/owo/itemgroup/Icon.java
+@@ -1,11 +1,11 @@
+ package io.wispforest.owo.itemgroup;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.client.texture.AnimatedTextureDrawable;
+ import io.wispforest.owo.client.texture.SpriteSheetMetadata;
+ import net.fabricmc.api.EnvType;
+ import net.fabricmc.api.Environment;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.ItemLike;
+@@ -49,7 +49,7 @@ public interface Icon {
+         return new Icon() {
+             @Override
+             public void render(GuiGraphicsExtractor graphics, int x, int y, int mouseX, int mouseY, float delta) {
+-                graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, 16, 16, textureWidth, textureHeight);
++                graphics.blit(GuiPipeline.TEXTURED, texture, x, y, u, v, 16, 16, textureWidth, textureHeight);
+             }
+         };
+     }
+diff --git a/src/main/java/io/wispforest/owo/itemgroup/OwoCreativeTabAdapter.java b/src/main/java/io/wispforest/owo/itemgroup/OwoCreativeTabAdapter.java
+new file mode 100644
+index 0000000..838de92
+--- /dev/null
++++ b/src/main/java/io/wispforest/owo/itemgroup/OwoCreativeTabAdapter.java
+@@ -0,0 +1,11 @@
++package io.wispforest.owo.itemgroup;
++
++import net.minecraft.world.item.CreativeModeTab;
++
++/**
++ * Implemented on the creative inventory tab adapter so owo item groups can be
++ * recovered from a vanilla {@code TabButton}.
++ */
++public interface OwoCreativeTabAdapter {
++    CreativeModeTab owo$getTab();
++}
+diff --git a/src/main/java/io/wispforest/owo/itemgroup/gui/ItemGroupButtonWidget.java b/src/main/java/io/wispforest/owo/itemgroup/gui/ItemGroupButtonWidget.java
+index 4273e23..a843988 100644
+--- a/src/main/java/io/wispforest/owo/itemgroup/gui/ItemGroupButtonWidget.java
++++ b/src/main/java/io/wispforest/owo/itemgroup/gui/ItemGroupButtonWidget.java
+@@ -1,9 +1,9 @@
+ package io.wispforest.owo.itemgroup.gui;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.itemgroup.OwoItemGroup;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.Button;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import org.jetbrains.annotations.ApiStatus;
+ 
+ import java.util.function.Consumer;
+@@ -22,9 +22,9 @@ public class ItemGroupButtonWidget extends Button {
+     }
+ 
+     @Override
+-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, this.definition.texture(), this.getX(), this.getY(), this.baseU, this.isHoveredOrFocused() || this.isSelected ? this.height : 0, this.width, this.height, 64, 64);
+-        this.definition.icon().render(graphics, this.getX() + 4, this.getY() + 4, mouseX, mouseY, a);
++    protected void extractContents(GuiGraphicsExtractor graphics) {
++        graphics.blit(GuiPipeline.TEXTURED, this.definition.texture(), this.getX(), this.getY(), this.baseU, this.isHovered() || this.isFocused() || this.isSelected ? this.height : 0, this.width, this.height, 64, 64);
++        this.definition.icon().render(graphics, this.getX() + 4, this.getY() + 4, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
+     }
+ 
+     public boolean isTab() {
+diff --git a/src/main/java/io/wispforest/owo/mixin/ClientConfigurationPacketListenerImplMixin.java b/src/main/java/io/wispforest/owo/mixin/ClientConfigurationPacketListenerImplMixin.java
+index 7660563..c664074 100644
+--- a/src/main/java/io/wispforest/owo/mixin/ClientConfigurationPacketListenerImplMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/ClientConfigurationPacketListenerImplMixin.java
+@@ -11,7 +11,11 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
+ @Mixin(ClientConfigurationPacketListenerImpl.class)
+ public class ClientConfigurationPacketListenerImplMixin {
+ 
+-    @ModifyArg(method = "handleConfigurationFinished", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;<init>(Lnet/minecraft/client/Minecraft;Lnet/minecraft/network/Connection;Lnet/minecraft/client/multiplayer/CommonListenerCookie;)V"))
++    @ModifyArg(
++        method = "handleConfigurationFinished",
++        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;<init>(Lnet/minecraft/client/Minecraft;Lnet/minecraft/network/Connection;Lnet/minecraft/client/multiplayer/CommonListenerCookie;)V"),
++        index = 1
++    )
+     private Connection applyChannelSet(Connection connection) {
+         ((OwoClientConnectionExtension) connection).owo$setChannelSet(QueuedChannelSet.channels);
+         QueuedChannelSet.channels = null;
+diff --git a/src/main/java/io/wispforest/owo/mixin/Copenhagen.java b/src/main/java/io/wispforest/owo/mixin/Copenhagen.java
+index 5def3b6..6aa2c23 100644
+--- a/src/main/java/io/wispforest/owo/mixin/Copenhagen.java
++++ b/src/main/java/io/wispforest/owo/mixin/Copenhagen.java
+@@ -35,12 +35,12 @@ public class Copenhagen {
+     @WrapMethod(method = "doPlace")
+     private boolean coping(WorldGenLevel world, RandomSource random, double startX, double endX,
+                            double startZ, double endZ, double startY, double endY,
+-                           int x, int y, int z, int horizontalSize, int verticalSize, Operation<Boolean> original) {
++                           int xStart, int zStart, int sizeXZ, Operation<Boolean> original) {
+         var positions = COPING.get();
+         positions.clear();
+         try {
+             boolean result = original.call(world, random, startX, endX, startZ, endZ, startY, endY,
+-                x, y, z, horizontalSize, verticalSize);
++                xStart, zStart, sizeXZ);
+             positions.forEach((position, state) -> world.setBlock(position, state, Block.UPDATE_ALL));
+             return result;
+         } finally {
+diff --git a/src/main/java/io/wispforest/owo/mixin/braid/GuiRendererMixin.java b/src/main/java/io/wispforest/owo/mixin/braid/GuiRendererMixin.java
+index 0bce48e..7a26c1b 100644
+--- a/src/main/java/io/wispforest/owo/mixin/braid/GuiRendererMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/braid/GuiRendererMixin.java
+@@ -55,13 +55,13 @@ public class GuiRendererMixin implements BraidGuiRendererExtension {
+         return this.target.renderTarget();
+     }
+ 
+-    @ModifyExpressionValue(method = "enableScissor", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/WindowRenderState;height:I", opcode = Opcodes.GETFIELD))
++    @ModifyExpressionValue(method = "tryEnableScissor", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/WindowRenderState;height:I", opcode = Opcodes.GETFIELD))
+     private int injectSurfaceHeightForScissor(int original) {
+         if (this.target == null) return original;
+         return this.target.renderTarget().height;
+     }
+ 
+-    @ModifyExpressionValue(method = "enableScissor", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/WindowRenderState;guiScale:I", opcode = Opcodes.GETFIELD))
++    @ModifyExpressionValue(method = "tryEnableScissor", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/WindowRenderState;guiScale:I", opcode = Opcodes.GETFIELD))
+     private int injectSurfaceScaleForScissor(int original) {
+         if (this.target == null) return original;
+         return (int) this.target.surface().scaleFactor();
+diff --git a/src/main/java/io/wispforest/owo/mixin/braid/ScreenMixin.java b/src/main/java/io/wispforest/owo/mixin/braid/ScreenMixin.java
+index 86e1eb6..0c52f46 100644
+--- a/src/main/java/io/wispforest/owo/mixin/braid/ScreenMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/braid/ScreenMixin.java
+@@ -27,8 +27,8 @@ public abstract class ScreenMixin implements OwoScreenExtension {
+         return this.braidLayersState;
+     }
+ 
+-    @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/Screen;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", shift = At.Shift.AFTER))
+-    private void renderLayers(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float deltaTicks, CallbackInfo ci) {
+-        BraidLayersBinding.renderLayers(((Screen) (Object) this), extractor, mouseX, mouseY);
++    @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/Screen;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", shift = At.Shift.AFTER))
++    private void renderLayers(GuiGraphicsExtractor extractor, CallbackInfo ci) {
++        BraidLayersBinding.renderLayers(((Screen) (Object) this), extractor, extractor.mouseX(), extractor.mouseY());
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/mixin/ext/PatchedDataComponentMapMixin.java b/src/main/java/io/wispforest/owo/mixin/ext/PatchedDataComponentMapMixin.java
+index 006a7be..032f8ae 100644
+--- a/src/main/java/io/wispforest/owo/mixin/ext/PatchedDataComponentMapMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/ext/PatchedDataComponentMapMixin.java
+@@ -1,8 +1,6 @@
+ package io.wispforest.owo.mixin.ext;
+ 
+ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+ import io.wispforest.owo.ext.DerivedComponentMap;
+ import net.minecraft.core.component.DataComponentMap;
+ import net.minecraft.core.component.PatchedDataComponentMap;
+@@ -16,10 +14,4 @@ public class PatchedDataComponentMapMixin {
+         return DerivedComponentMap.reWrapIfNeeded(original);
+     }
+ 
+-    @WrapOperation(method = "equals", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/component/DataComponentMap;equals(Ljava/lang/Object;)Z"))
+-    private boolean prioritiseDerivedMap(DataComponentMap instance, Object object, Operation<Boolean> original) {
+-        return (object instanceof DerivedComponentMap derivedComponentMap)
+-            ? original.call(derivedComponentMap, instance)
+-            : original.call(instance, object);
+-    }
+ }
+diff --git a/src/main/java/io/wispforest/owo/mixin/extension/SimpleJsonResourceReloadListenerMixin.java b/src/main/java/io/wispforest/owo/mixin/extension/SimpleJsonResourceReloadListenerMixin.java
+index b6c1aed..8f9bfe1 100644
+--- a/src/main/java/io/wispforest/owo/mixin/extension/SimpleJsonResourceReloadListenerMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/extension/SimpleJsonResourceReloadListenerMixin.java
+@@ -11,6 +11,7 @@ import com.mojang.serialization.JsonOps;
+ import io.wispforest.owo.Owo;
+ import io.wispforest.owo.util.RecipeRemainderStorage;
+ import net.minecraft.core.component.DataComponentPatch;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.resources.FileToIdConverter;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.RegistryLoadTask;
+@@ -48,17 +49,17 @@ public abstract class SimpleJsonResourceReloadListenerMixin {
+                 var remainders = new HashMap<Item, ItemStackTemplate>();
+ 
+                 for (var remainderEntry : json.getAsJsonObject(Owo.id("remainders").toString()).entrySet()) {
+-                    var item = GsonHelper.convertToItem(new JsonPrimitive(remainderEntry.getKey()), remainderEntry.getKey());
++                    var item = convertToItem(new JsonPrimitive(remainderEntry.getKey()), remainderEntry.getKey());
+ 
+                     if (remainderEntry.getValue().isJsonObject()) {
+                         var remainderStack = ItemStackTemplate.CODEC.parse(
+                             JsonOps.INSTANCE,
+                             remainderEntry.getValue().getAsJsonObject()
+                         ).getOrThrow(JsonParseException::new);
+-                        remainders.put(item.value(), remainderStack);
++                        remainders.put(item, remainderStack);
+                     } else {
+-                        var remainderItem = GsonHelper.convertToItem(remainderEntry.getValue(), "item");
+-                        remainders.put(item.value(), new ItemStackTemplate(remainderItem, 1, DataComponentPatch.EMPTY));
++                        var remainderItem = convertToItem(remainderEntry.getValue(), "item");
++                        remainders.put(item, new ItemStackTemplate(remainderItem, 1));
+                     }
+                 }
+ 
+@@ -68,4 +69,8 @@ public abstract class SimpleJsonResourceReloadListenerMixin {
+ 
+         return element;
+     }
++
++    private static Item convertToItem(JsonElement element, String name) {
++        return BuiltInRegistries.ITEM.getValue(Identifier.parse(GsonHelper.convertToString(element, name)));
++    }
+ }
+diff --git a/src/main/java/io/wispforest/owo/mixin/itemgroup/CreativeModeInventoryScreenMixin.java b/src/main/java/io/wispforest/owo/mixin/itemgroup/CreativeModeInventoryScreenMixin.java
+index 45870db..eec7384 100644
+--- a/src/main/java/io/wispforest/owo/mixin/itemgroup/CreativeModeInventoryScreenMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/itemgroup/CreativeModeInventoryScreenMixin.java
+@@ -63,7 +63,7 @@ public abstract class CreativeModeInventoryScreenMixin extends AbstractContainer
+     // Background
+     // ----------
+ 
+-    @ModifyArg(method = "extractBackground", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V", ordinal = 0))
++    @ModifyArg(method = "extractBackground", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V", ordinal = 0), index = 1)
+     private Identifier injectCustomGroupTexture(Identifier original) {
+         if (!(selectedTab instanceof OwoItemGroup owoGroup) || owoGroup.getOwoBackgroundTexture() == null) return original;
+         return owoGroup.getOwoBackgroundTexture();
+@@ -73,7 +73,7 @@ public abstract class CreativeModeInventoryScreenMixin extends AbstractContainer
+     // Scrollbar slider
+     // ----------------
+ 
+-    @ModifyArg(method = "extractBackground", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
++    @ModifyArg(method = "extractBackground", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V"), index = 1)
+     private Identifier injectCustomScrollbarTexture(Identifier texture) {
+         if (!(selectedTab instanceof OwoItemGroup owoGroup) || owoGroup.getScrollerTextures() == null) return texture;
+ 
+@@ -82,32 +82,11 @@ public abstract class CreativeModeInventoryScreenMixin extends AbstractContainer
+             : owoGroup.getScrollerTextures().disabled();
+     }
+ 
+-    // -------------
+-    // Group headers
+-    // -------------
+-
+-    @ModifyArg(method = "extractTabButton", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
+-    private Identifier injectCustomTabTexture(Identifier texture, @Local(argsOnly = true) CreativeModeTab group) {
+-        if (!(group instanceof OwoItemGroup contextGroup) || contextGroup.getTabTextures() == null) return texture;
+-
+-        var textures = contextGroup.getTabTextures();
+-        return contextGroup.row() == CreativeModeTab.Row.TOP
+-            ? selectedTab == contextGroup ? contextGroup.column() == 0 ? textures.topSelectedFirstColumn() : textures.topSelected() : textures.topUnselected()
+-            : selectedTab == contextGroup ? contextGroup.column() == 0 ? textures.bottomSelectedFirstColumn() : textures.bottomSelected() : textures.bottomUnselected();
+-    }
+-
+-    @Inject(method = "extractTabButton", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/CreativeModeTab;getIconItem()Lnet/minecraft/world/item/ItemStack;"))
+-    private void renderOwoIcon(GuiGraphicsExtractor context, int mouseX, int mouseY, CreativeModeTab group, CallbackInfo ci, @Local(ordinal = 3) int j, @Local(ordinal = 4) int k) {
+-        if (!(group instanceof OwoItemGroup owoGroup)) return;
+-
+-        owoGroup.icon().render(context, j + 5, k + 7, 0, 0, 0);
+-    }
+-
+     // -------------
+     // oωo tab title
+     // -------------
+ 
+-    @ModifyArg(method = "extractLabels", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V"))
++    @ModifyArg(method = "extractLabels", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V"), index = 1)
+     private Component injectTabNameAsTitle(Component original) {
+         if (!(selectedTab instanceof OwoItemGroup owoGroup) || !owoGroup.hasDynamicTitle() || owoGroup.selectedTabs().size() != 1) {
+             return original;
+@@ -174,7 +153,7 @@ public abstract class CreativeModeInventoryScreenMixin extends AbstractContainer
+     }
+ 
+     @Inject(at = @At("TAIL"), method = "extractRenderState")
+-    private void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
++    private void render(GuiGraphicsExtractor context, CallbackInfo ci) {
+         boolean anyButtonHovered = false;
+ 
+         for (var button : this.owoButtons) {
+@@ -184,8 +163,8 @@ public abstract class CreativeModeInventoryScreenMixin extends AbstractContainer
+                     button.isTab() && ((OwoItemGroup) selectedTab).canSelectMultipleTabs()
+                         ? List.of(button.getMessage(), Component.translatable("text.owo.itemGroup.select_hint"))
+                         : List.of(button.getMessage()),
+-                    mouseX,
+-                    mouseY,
++                    context.mouseX(),
++                    context.mouseY(),
+                     null
+                 );
+                 anyButtonHovered = true;
+diff --git a/src/main/java/io/wispforest/owo/mixin/itemgroup/CreativeModeTabAdapterMixin.java b/src/main/java/io/wispforest/owo/mixin/itemgroup/CreativeModeTabAdapterMixin.java
+new file mode 100644
+index 0000000..8d87836
+--- /dev/null
++++ b/src/main/java/io/wispforest/owo/mixin/itemgroup/CreativeModeTabAdapterMixin.java
+@@ -0,0 +1,18 @@
++package io.wispforest.owo.mixin.itemgroup;
++
++import io.wispforest.owo.itemgroup.OwoCreativeTabAdapter;
++import net.minecraft.world.item.CreativeModeTab;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Shadow;
++
++@Mixin(targets = "net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen$CreativeModeTabAdapter")
++public abstract class CreativeModeTabAdapterMixin implements OwoCreativeTabAdapter {
++
++    @Shadow
++    public abstract CreativeModeTab tab();
++
++    @Override
++    public CreativeModeTab owo$getTab() {
++        return this.tab();
++    }
++}
+diff --git a/src/main/java/io/wispforest/owo/mixin/itemgroup/ItemTabButtonMixin.java b/src/main/java/io/wispforest/owo/mixin/itemgroup/ItemTabButtonMixin.java
+new file mode 100644
+index 0000000..c1be917
+--- /dev/null
++++ b/src/main/java/io/wispforest/owo/mixin/itemgroup/ItemTabButtonMixin.java
+@@ -0,0 +1,60 @@
++package io.wispforest.owo.mixin.itemgroup;
++
++import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
++import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
++import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
++import io.wispforest.owo.itemgroup.OwoCreativeTabAdapter;
++import io.wispforest.owo.itemgroup.OwoItemGroup;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.gui.components.ItemTabButton;
++import net.minecraft.client.gui.components.WidgetSprites;
++import net.minecraft.world.item.CreativeModeTab;
++import net.minecraft.world.item.ItemStack;
++import org.objectweb.asm.Opcodes;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++
++@Mixin(ItemTabButton.class)
++public abstract class ItemTabButtonMixin {
++
++    @ModifyExpressionValue(
++        method = "extractWidgetRenderState",
++        at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/components/ItemTabButton;sprites:Lnet/minecraft/client/gui/components/WidgetSprites;", opcode = Opcodes.GETFIELD)
++    )
++    private WidgetSprites owo$customTabTexture(WidgetSprites original) {
++        var group = this.owo$getGroup();
++        if (group == null || group.getTabTextures() == null) return original;
++
++        var textures = group.getTabTextures();
++        var top = group.row() == CreativeModeTab.Row.TOP;
++        var firstColumn = group.column() == 0;
++
++        var unselected = top ? textures.topUnselected() : textures.bottomUnselected();
++        var selected = top
++            ? (firstColumn ? textures.topSelectedFirstColumn() : textures.topSelected())
++            : (firstColumn ? textures.bottomSelectedFirstColumn() : textures.bottomSelected());
++
++        return new WidgetSprites(unselected, selected);
++    }
++
++    @WrapOperation(
++        method = "extractWidgetRenderState",
++        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fakeItem(Lnet/minecraft/world/item/ItemStack;II)V")
++    )
++    private void owo$customIcon(GuiGraphicsExtractor graphics, ItemStack stack, int x, int y, Operation<Void> original) {
++        var group = this.owo$getGroup();
++        if (group == null) {
++            original.call(graphics, stack, x, y);
++            return;
++        }
++
++        group.icon().render(graphics, x, y, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
++    }
++
++    private OwoItemGroup owo$getGroup() {
++        return ((ItemTabButton) (Object) this).tab() instanceof OwoCreativeTabAdapter adapter
++            && adapter.owo$getTab() instanceof OwoItemGroup group
++            ? group
++            : null;
++    }
++}
+diff --git a/src/main/java/io/wispforest/owo/mixin/itemgroup/MixinCreativeModeInventoryScreenMixin.java b/src/main/java/io/wispforest/owo/mixin/itemgroup/MixinCreativeModeInventoryScreenMixin.java
+deleted file mode 100644
+index 7efda02..0000000
+--- a/src/main/java/io/wispforest/owo/mixin/itemgroup/MixinCreativeModeInventoryScreenMixin.java
++++ /dev/null
+@@ -1,69 +0,0 @@
+-package io.wispforest.owo.mixin.itemgroup;
+-
+-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+-import net.fabricmc.fabric.api.client.creativetab.v1.FabricCreativeModeInventoryScreen;
+-import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+-import net.minecraft.world.item.CreativeModeTab;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Shadow;
+-import org.spongepowered.asm.mixin.Unique;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+-
+-@SuppressWarnings({"MixinAnnotationTarget", "UnresolvedMixinReference"})
+-@Mixin(value = CreativeModeInventoryScreen.class, priority = 1100)
+-public abstract class MixinCreativeModeInventoryScreenMixin implements FabricCreativeModeInventoryScreen {
+-
+-    @Unique private static final Int2ObjectMap<CreativeModeTab> selectedTabForPage = new Int2ObjectOpenHashMap<>();
+-
+-    @Shadow
+-    protected abstract void selectTab(CreativeModeTab group);
+-
+-    @Inject(method = "selectTab", at = @At("TAIL"))
+-    private void captureSetTab(CreativeModeTab group, CallbackInfo ci) {
+-        selectedTabForPage.put(getCurrentPage(), group);
+-    }
+-
+-    @Inject(method = "updateSelection", at = @At("HEAD"), cancellable = true, remap = false)
+-    private void yesThisMakesPerfectSenseAndIsVeryUsable(CallbackInfo ci) {
+-        var selectedTab = selectedTabForPage.get(getCurrentPage());
+-        if (selectedTab == null) return;
+-        this.selectTab(selectedTab);
+-        ci.cancel();
+-    }
+-
+-    //---
+-    // Code fixes some cases of an issue where current page value is somehow returned differently.
+-    // Attempted to be resolve by using MinecraftMixin to prevent off thread screen set calls
+-
+-    /*
+-    @Unique private static boolean calledFromInit = false;
+-
+-    @Shadow(remap = false) // FAPI
+-    private static int currentPage;
+-    @Shadow(remap = false) // FAPI
+-    private void updateSelection() {}
+-
+-    @Inject(method = "init", at = @At("HEAD"))
+-    private void prepareTheFixForTheFix(CallbackInfo ci) {
+-        calledFromInit = true;
+-    }
+-
+-    @Inject(method = "getCurrentPage", at = @At("HEAD"), cancellable = true)
+-    private void iLoveFixingTheFix(CallbackInfoReturnable<Integer> cir) {
+-        if (!calledFromInit) return;
+-
+-        cir.setReturnValue(currentPage);
+-        calledFromInit = false;
+-    }
+-
+-    @Inject(method = "init", at = @At("TAIL"))
+-    private void endTheFixForTheFix(CallbackInfo ci) {
+-        this.updateSelection();
+-        calledFromInit = false;
+-    }
+-    */
+-}
+diff --git a/src/main/java/io/wispforest/owo/mixin/serialization/CachedRegistryInfoGetterAccessor.java b/src/main/java/io/wispforest/owo/mixin/serialization/CachedRegistryInfoGetterAccessor.java
+deleted file mode 100644
+index 300253e..0000000
+--- a/src/main/java/io/wispforest/owo/mixin/serialization/CachedRegistryInfoGetterAccessor.java
++++ /dev/null
+@@ -1,11 +0,0 @@
+-package io.wispforest.owo.mixin.serialization;
+-
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.resources.RegistryOps;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.gen.Accessor;
+-
+-@Mixin(RegistryOps.HolderLookupAdapter.class)
+-public interface CachedRegistryInfoGetterAccessor {
+-    @Accessor("lookupProvider") HolderLookup.Provider owo$getRegistriesLookup();
+-}
+diff --git a/src/main/java/io/wispforest/owo/mixin/serialization/RegistryOpsAccessor.java b/src/main/java/io/wispforest/owo/mixin/serialization/RegistryOpsAccessor.java
+index 8e42859..fcf4319 100644
+--- a/src/main/java/io/wispforest/owo/mixin/serialization/RegistryOpsAccessor.java
++++ b/src/main/java/io/wispforest/owo/mixin/serialization/RegistryOpsAccessor.java
+@@ -1,11 +1,12 @@
+ package io.wispforest.owo.mixin.serialization;
+ 
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.resources.RegistryOps;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.gen.Accessor;
+ 
+ @Mixin(RegistryOps.class)
+ public interface RegistryOpsAccessor {
+-    @Accessor("lookupProvider")
+-    RegistryOps.RegistryInfoLookup owo$infoGetter();
++    @Accessor("getterProvider")
++    HolderGetter.Provider owo$infoGetter();
+ }
+diff --git a/src/main/java/io/wispforest/owo/mixin/shader/GlProgramMixin.java b/src/main/java/io/wispforest/owo/mixin/shader/GlProgramMixin.java
+index 446dca7..e86dc72 100644
+--- a/src/main/java/io/wispforest/owo/mixin/shader/GlProgramMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/shader/GlProgramMixin.java
+@@ -1,6 +1,7 @@
+ package io.wispforest.owo.mixin.shader;
+ 
+-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
++import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
++import com.mojang.renderpearl.backend.opengl.GlStateManager;
+ import com.mojang.renderpearl.backend.opengl.GlProgram;
+ import com.mojang.renderpearl.backend.opengl.Uniform;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -19,11 +20,11 @@ public abstract class GlProgramMixin {
+     @Unique private final Map<String, Uniform> owo$uniformsByName = new HashMap<>();
+ 
+     @Inject(method = "setupBindGroupLayouts", at = @At("TAIL"))
+-    private void owo$captureUniformNames(List<BindGroupLayout.UniformDescription> descriptions, CallbackInfo ci) {
++    private void owo$captureUniformNames(GlStateManager state, List<CompiledRenderPipeline.CreateInfo.Uniform> uniforms, CallbackInfo ci) {
+         this.owo$uniformsByName.clear();
+-        for (int index = 0; index < descriptions.size(); index++) {
++        for (int index = 0; index < uniforms.size(); index++) {
+             var uniform = this.getUniform(index);
+-            if (uniform != null) this.owo$uniformsByName.put(descriptions.get(index).name(), uniform);
++            if (uniform != null) this.owo$uniformsByName.put(uniforms.get(index).name(), uniform);
+         }
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/mixin/text/TranslatableContentsMixin.java b/src/main/java/io/wispforest/owo/mixin/text/TranslatableContentsMixin.java
+index 65a0093..a660eef 100644
+--- a/src/main/java/io/wispforest/owo/mixin/text/TranslatableContentsMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/text/TranslatableContentsMixin.java
+@@ -34,7 +34,7 @@ public class TranslatableContentsMixin {
+     @Final
+     private String key;
+ 
+-    @Inject(method = {"visit(Lnet/minecraft/network/chat/FormattedText$ContentConsumer;)Ljava/util/Optional;", "visit(Lnet/minecraft/network/chat/FormattedText$StyledContentConsumer;Lnet/minecraft/network/chat/Style;)Ljava/util/Optional;"}, at = @At(value = "INVOKE", target = "Ljava/util/List;iterator()Ljava/util/Iterator;"), cancellable = true)
++    @Inject(method = {"visitUnbounded(Lnet/minecraft/network/chat/FormattedText$ContentConsumer;)Ljava/util/Optional;", "visitUnbounded(Lnet/minecraft/network/chat/FormattedText$StyledContentConsumer;Lnet/minecraft/network/chat/Style;)Ljava/util/Optional;"}, at = @At(value = "INVOKE", target = "Ljava/util/List;iterator()Ljava/util/Iterator;"), cancellable = true)
+     private <T> void enter(CallbackInfoReturnable<Optional<T>> cir) {
+         if (!TranslationContext.pushContent((TranslatableContents) (Object) this)) {
+             Owo.LOGGER.warn("Detected translation reference cycle, replacing with empty");
+@@ -42,9 +42,9 @@ public class TranslatableContentsMixin {
+         }
+     }
+ 
+-    @Inject(method = {"visit(Lnet/minecraft/network/chat/FormattedText$ContentConsumer;)Ljava/util/Optional;", "visit(Lnet/minecraft/network/chat/FormattedText$StyledContentConsumer;Lnet/minecraft/network/chat/Style;)Ljava/util/Optional;"}, at = @At(value = "RETURN"))
++    @Inject(method = {"visitUnbounded(Lnet/minecraft/network/chat/FormattedText$ContentConsumer;)Ljava/util/Optional;", "visitUnbounded(Lnet/minecraft/network/chat/FormattedText$StyledContentConsumer;Lnet/minecraft/network/chat/Style;)Ljava/util/Optional;"}, at = @At(value = "RETURN"))
+     private <T> void exit(CallbackInfoReturnable<Optional<T>> cir) {
+-        TranslationContext.popContent();
++        TranslationContext.popContent((TranslatableContents) (Object) this);
+     }
+ 
+     @Inject(method = "decompose", at = @At(value = "INVOKE", target = "Lnet/minecraft/locale/Language;getOrDefault(Ljava/lang/String;)Ljava/lang/String;"), cancellable = true)
+diff --git a/src/main/java/io/wispforest/owo/mixin/ui/AbstractContainerScreenMixin.java b/src/main/java/io/wispforest/owo/mixin/ui/AbstractContainerScreenMixin.java
+index ba7fc6a..a16b03b 100644
+--- a/src/main/java/io/wispforest/owo/mixin/ui/AbstractContainerScreenMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/ui/AbstractContainerScreenMixin.java
+@@ -3,64 +3,26 @@ package io.wispforest.owo.mixin.ui;
+ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+ import com.llamalad7.mixinextras.sugar.Local;
+ import io.wispforest.owo.ui.base.BaseOwoContainerScreen;
+-import io.wispforest.owo.util.pond.OwoSlotExtension;
+-import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.gui.components.inventory.SlotWidget;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.client.input.KeyEvent;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.world.inventory.Slot;
+ import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Unique;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+ @Mixin(AbstractContainerScreen.class)
+ public abstract class AbstractContainerScreenMixin extends Screen {
+ 
+-    @Unique
+-    private static boolean inOwoScreen = false;
+-
+     protected AbstractContainerScreenMixin(Component title) {
+         super(title);
+     }
+ 
+-    @SuppressWarnings("ConstantConditions")
+-    @Inject(method = "extractRenderState", at = @At("HEAD"))
+-    private void captureOwoState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a, CallbackInfo ci) {
+-        inOwoScreen = (Object) this instanceof BaseOwoContainerScreen<?, ?>;
+-    }
+-
+-    @Inject(method = "extractRenderState", at = @At("TAIL"))
+-    private void resetOwoState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+-        inOwoScreen = false;
+-    }
+-
+-    @Inject(method = "extractSlot", at = @At("HEAD"))
+-    private void injectSlotScissors(GuiGraphicsExtractor context, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
+-        if (!inOwoScreen) return;
+-
+-        var scissorArea = ((OwoSlotExtension) slot).owo$getScissorArea();
+-        if (scissorArea == null) return;
+-
+-        context.scissorStack.push(scissorArea);
+-    }
+-
+-    @Inject(method = "extractSlot", at = @At("RETURN"))
+-    private void clearSlotScissors(GuiGraphicsExtractor context, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
+-        if (!inOwoScreen) return;
+-
+-        var scissorArea = ((OwoSlotExtension) slot).owo$getScissorArea();
+-        if (scissorArea == null) return;
+-
+-        context.scissorStack.pop();
+-    }
+-
+-    @ModifyExpressionValue(method = "mouseClicked", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;hasClickedOutside(DDII)Z"))
+-    private boolean doNoThrow(boolean original, @Local(name = "slot") Slot slot) {
+-        return (((Object) this instanceof BaseOwoContainerScreen<?, ?>) && slot != null) ? false : original;
++    @ModifyExpressionValue(method = "mouseClicked", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;hasClickedOutside(DD)Z"))
++    private boolean doNoThrow(boolean original, @Local(name = "slotWidget") SlotWidget slotWidget) {
++        return (((Object) this instanceof BaseOwoContainerScreen<?, ?>) && slotWidget != null) ? false : original;
+     }
+ 
+     @Inject(method = "keyPressed", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;checkHotbarKeyPressed(Lnet/minecraft/client/input/KeyEvent;)Z"), cancellable = true)
+diff --git a/src/main/java/io/wispforest/owo/mixin/ui/AbstractWidgetMixin.java b/src/main/java/io/wispforest/owo/mixin/ui/AbstractWidgetMixin.java
+index 744dbe4..f5d5689 100644
+--- a/src/main/java/io/wispforest/owo/mixin/ui/AbstractWidgetMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/ui/AbstractWidgetMixin.java
+@@ -359,8 +359,8 @@ public abstract class AbstractWidgetMixin implements UIComponentStub, net.minecr
+         return CursorStyle.POINTER;
+     }
+ 
+-    @Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/AbstractWidget;extractWidgetRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"))
+-    private void setHovered(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float delta, CallbackInfo ci) {
++    @Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/AbstractWidget;extractWidgetRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
++    private void setHovered(GuiGraphicsExtractor extractor, CallbackInfo ci) {
+         if (this.wrapper != null) this.isHovered = this.isHovered && this.wrapper.hovered();
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/mixin/ui/CubeMapMixin.java b/src/main/java/io/wispforest/owo/mixin/ui/CubeMapMixin.java
+index b1e5520..d45cbf8 100644
+--- a/src/main/java/io/wispforest/owo/mixin/ui/CubeMapMixin.java
++++ b/src/main/java/io/wispforest/owo/mixin/ui/CubeMapMixin.java
+@@ -13,13 +13,11 @@ import org.joml.Vector4f;
+ @Mixin(CubeMap.class)
+ public class CubeMapMixin {
+ 
+-    @ModifyArgs(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/CommandEncoder;createRenderPass(Ljava/util/function/Supplier;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Ljava/util/Optional;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Ljava/util/OptionalDouble;)Lcom/mojang/renderpearl/api/commands/RenderPass;"))
++    @ModifyArgs(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/CommandEncoder;createRenderPass(Ljava/util/function/Supplier;Lcom/mojang/renderpearl/api/pipeline/RenderPassLayout;Lcom/mojang/renderpearl/api/textures/GpuTextureView;[Lcom/mojang/renderpearl/api/textures/GpuTextureView;)Lcom/mojang/renderpearl/api/commands/RenderPass;"))
+     private void injectOutputTextures(Args args) {
+         if (CubeMapElementRenderState.outputOverride == null) return;
+ 
+-        args.set(1, CubeMapElementRenderState.outputOverride.color());
+-        args.set(2, Optional.of(new Vector4f(0, 0, 0, 1)));
+-        args.set(3, CubeMapElementRenderState.outputOverride.depth());
++        args.set(2, CubeMapElementRenderState.outputOverride.color());
+     }
+ 
+ }
+diff --git a/src/main/java/io/wispforest/owo/mixin/ui/SlotWidgetMixin.java b/src/main/java/io/wispforest/owo/mixin/ui/SlotWidgetMixin.java
+new file mode 100644
+index 0000000..42706ca
+--- /dev/null
++++ b/src/main/java/io/wispforest/owo/mixin/ui/SlotWidgetMixin.java
+@@ -0,0 +1,30 @@
++package io.wispforest.owo.mixin.ui;
++
++import io.wispforest.owo.mixin.ui.access.GuiGraphicsExtractorAccessor;
++import io.wispforest.owo.util.pond.OwoSlotExtension;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.gui.components.inventory.SlotWidget;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++@Mixin(SlotWidget.class)
++public abstract class SlotWidgetMixin {
++
++    @Inject(method = "extractWidgetRenderState", at = @At("HEAD"))
++    private void injectSlotScissors(GuiGraphicsExtractor graphics, CallbackInfo ci) {
++        var scissorArea = ((OwoSlotExtension) ((SlotWidget) (Object) this).slot()).owo$getScissorArea();
++        if (scissorArea == null) return;
++
++        ((GuiGraphicsExtractorAccessor) graphics).owo$getScissorStack().push(scissorArea);
++    }
++
++    @Inject(method = "extractWidgetRenderState", at = @At("RETURN"))
++    private void clearSlotScissors(GuiGraphicsExtractor graphics, CallbackInfo ci) {
++        var scissorArea = ((OwoSlotExtension) ((SlotWidget) (Object) this).slot()).owo$getScissorArea();
++        if (scissorArea == null) return;
++
++        ((GuiGraphicsExtractorAccessor) graphics).owo$getScissorStack().pop();
++    }
++}
+diff --git a/src/main/java/io/wispforest/owo/serialization/CodecUtils.java b/src/main/java/io/wispforest/owo/serialization/CodecUtils.java
+index e9f1217..a8cdffd 100644
+--- a/src/main/java/io/wispforest/owo/serialization/CodecUtils.java
++++ b/src/main/java/io/wispforest/owo/serialization/CodecUtils.java
+@@ -374,7 +374,7 @@ public class CodecUtils {
+             @Override
+             public T decode(B buf) {
+                 var ctx = buf instanceof RegistryFriendlyByteBuf registryByteBuf
+-                    ? SerializationContext.attributes(RegistriesAttribute.of(registryByteBuf.registryAccess()))
++                    ? SerializationContext.attributes(RegistriesAttribute.of(registryByteBuf.registries()))
+                     : SerializationContext.empty();
+ 
+                 return endec.decode(ctx, ByteBufDeserializer.of(buf));
+@@ -383,7 +383,7 @@ public class CodecUtils {
+             @Override
+             public void encode(B buf, T value) {
+                 var ctx = buf instanceof RegistryFriendlyByteBuf registryByteBuf
+-                    ? SerializationContext.attributes(RegistriesAttribute.of(registryByteBuf.registryAccess()))
++                    ? SerializationContext.attributes(RegistriesAttribute.of(registryByteBuf.registries()))
+                     : SerializationContext.empty();
+ 
+                 endec.encode(ctx, ByteBufSerializer.of(buf), value);
+diff --git a/src/main/java/io/wispforest/owo/serialization/RegistriesAttribute.java b/src/main/java/io/wispforest/owo/serialization/RegistriesAttribute.java
+index c83855f..c4160d5 100644
+--- a/src/main/java/io/wispforest/owo/serialization/RegistriesAttribute.java
++++ b/src/main/java/io/wispforest/owo/serialization/RegistriesAttribute.java
+@@ -1,7 +1,7 @@
+ package io.wispforest.owo.serialization;
+ 
+ import io.wispforest.endec.SerializationAttribute;
+-import io.wispforest.owo.mixin.serialization.CachedRegistryInfoGetterAccessor;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.RegistryAccess;
+ import net.minecraft.resources.RegistryOps;
+ import org.jetbrains.annotations.ApiStatus;
+@@ -12,43 +12,32 @@ public final class RegistriesAttribute implements SerializationAttribute.Instanc
+ 
+     public static final SerializationAttribute.WithValue<RegistriesAttribute> REGISTRIES = SerializationAttribute.withValue("registries");
+ 
+-    private final RegistryOps.RegistryInfoLookup infoLookup;
++    private final HolderGetter.Provider infoLookup;
+     private final @Nullable RegistryAccess registryAccess;
+ 
+-    private RegistriesAttribute(RegistryOps.RegistryInfoLookup infoLookup, @Nullable RegistryAccess registryAccess) {
++    private RegistriesAttribute(HolderGetter.Provider infoLookup, @Nullable RegistryAccess registryAccess) {
+         this.infoLookup = infoLookup;
+         this.registryAccess = registryAccess;
+     }
+ 
+     public static RegistriesAttribute of(RegistryAccess registryAccess) {
+-        return new RegistriesAttribute(
+-                new RegistryOps.HolderLookupAdapter(registryAccess),
+-                registryAccess
+-        );
++        return new RegistriesAttribute(registryAccess, registryAccess);
+     }
+ 
+-    @ApiStatus.Internal
+-    public static RegistriesAttribute tryFromCachedInfoGetter(RegistryOps.RegistryInfoLookup lookup) {
+-        return (lookup instanceof RegistryOps.HolderLookupAdapter cachedGetter)
+-                ? fromCachedInfoGetter(cachedGetter)
+-                : fromInfoGetter(lookup);
++    public static RegistriesAttribute of(HolderGetter.Provider infoLookup) {
++        return new RegistriesAttribute(infoLookup, infoLookup instanceof RegistryAccess registryAccess ? registryAccess : null);
+     }
+ 
+-    public static RegistriesAttribute fromCachedInfoGetter(RegistryOps.HolderLookupAdapter cachedGetter) {
+-        RegistryAccess registryAccess = null;
+-
+-        if(((CachedRegistryInfoGetterAccessor) (Object) cachedGetter).owo$getRegistriesLookup() instanceof RegistryAccess drm) {
+-            registryAccess = drm;
+-        }
+-
+-        return new RegistriesAttribute(cachedGetter, registryAccess);
++    @ApiStatus.Internal
++    public static RegistriesAttribute tryFromCachedInfoGetter(HolderGetter.Provider lookup) {
++        return of(lookup);
+     }
+ 
+-    public static RegistriesAttribute fromInfoGetter(RegistryOps.RegistryInfoLookup lookup) {
+-        return new RegistriesAttribute(lookup, null);
++    public static RegistriesAttribute fromInfoGetter(HolderGetter.Provider lookup) {
++        return of(lookup);
+     }
+ 
+-    public RegistryOps.RegistryInfoLookup infoGetter() {
++    public HolderGetter.Provider infoGetter() {
+         return this.infoLookup;
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/serialization/endec/KeyedEndecDecodeError.java b/src/main/java/io/wispforest/owo/serialization/endec/KeyedEndecDecodeError.java
+index 2e6e74b..3a26488 100644
+--- a/src/main/java/io/wispforest/owo/serialization/endec/KeyedEndecDecodeError.java
++++ b/src/main/java/io/wispforest/owo/serialization/endec/KeyedEndecDecodeError.java
+@@ -31,4 +31,9 @@ public record KeyedEndecDecodeError(KeyedEndec<?> key, Tag element, Exception ex
+ 
+         return message.toString();
+     }
++
++    @Override
++    public boolean isError() {
++        return true;
++    }
+ }
+diff --git a/src/main/java/io/wispforest/owo/serialization/endec/KeyedEndecEncodeError.java b/src/main/java/io/wispforest/owo/serialization/endec/KeyedEndecEncodeError.java
+index 6f674a1..02cb649 100644
+--- a/src/main/java/io/wispforest/owo/serialization/endec/KeyedEndecEncodeError.java
++++ b/src/main/java/io/wispforest/owo/serialization/endec/KeyedEndecEncodeError.java
+@@ -29,4 +29,9 @@ public record KeyedEndecEncodeError(KeyedEndec<?> key, Object obj, Exception exc
+ 
+         return message.toString();
+     }
++
++    @Override
++    public boolean isError() {
++        return true;
++    }
+ }
+diff --git a/src/main/java/io/wispforest/owo/text/CursedTranslatableContents.java b/src/main/java/io/wispforest/owo/text/CursedTranslatableContents.java
+index d029ae5..533fabc 100644
+--- a/src/main/java/io/wispforest/owo/text/CursedTranslatableContents.java
++++ b/src/main/java/io/wispforest/owo/text/CursedTranslatableContents.java
+@@ -33,7 +33,7 @@ public class CursedTranslatableContents extends TranslatableContents {
+                 string,
+                 part -> {
+                     if (part instanceof Component textPart) unpacked.add(textPart);
+-                    else unpacked.add(Component.literal(part.getString()));
++                    else unpacked.add(Component.literal(part.getString(Integer.MAX_VALUE)));
+                 }
+             );
+         } else {
+diff --git a/src/main/java/io/wispforest/owo/text/InsertingTextContent.java b/src/main/java/io/wispforest/owo/text/InsertingTextContent.java
+index e4dac4b..e86e42e 100644
+--- a/src/main/java/io/wispforest/owo/text/InsertingTextContent.java
++++ b/src/main/java/io/wispforest/owo/text/InsertingTextContent.java
+@@ -16,7 +16,7 @@ public record InsertingTextContent(int index) implements ComponentContents {
+     public static final MapCodec<InsertingTextContent> CODEC = CodecUtils.toMapCodec(StructEndecBuilder.of(Endec.INT.fieldOf("index", InsertingTextContent::index), InsertingTextContent::new));
+ 
+     @Override
+-    public <T> Optional<T> visit(FormattedText.ContentConsumer<T> visitor) {
++    public <T> Optional<T> visitUnbounded(FormattedText.ContentConsumer<T> visitor) {
+         var current = TranslationContext.getCurrent();
+ 
+         if (current == null || current.getArgs().length <= index) {return visitor.accept("%" + (index + 1) + "$s");}
+@@ -24,14 +24,14 @@ public record InsertingTextContent(int index) implements ComponentContents {
+         Object arg = current.getArgs()[index];
+ 
+         if (arg instanceof Component text) {
+-            return text.visit(visitor);
++            return text.visitUnbounded(visitor);
+         } else {
+             return visitor.accept(arg.toString());
+         }
+     }
+ 
+     @Override
+-    public <T> Optional<T> visit(FormattedText.StyledContentConsumer<T> visitor, Style style) {
++    public <T> Optional<T> visitUnbounded(FormattedText.StyledContentConsumer<T> visitor, Style style) {
+         var current = TranslationContext.getCurrent();
+ 
+         if (current == null || current.getArgs().length <= index) {
+@@ -41,7 +41,7 @@ public record InsertingTextContent(int index) implements ComponentContents {
+         Object arg = current.getArgs()[index];
+ 
+         if (arg instanceof Component text) {
+-            return text.visit(visitor, style);
++            return text.visitUnbounded(visitor, style);
+         } else {
+             return visitor.accept(style, arg.toString());
+         }
+diff --git a/src/main/java/io/wispforest/owo/text/TranslationContext.java b/src/main/java/io/wispforest/owo/text/TranslationContext.java
+index 1b97771..c83cd80 100644
+--- a/src/main/java/io/wispforest/owo/text/TranslationContext.java
++++ b/src/main/java/io/wispforest/owo/text/TranslationContext.java
+@@ -21,10 +21,12 @@ public class TranslationContext {
+         return true;
+     }
+ 
+-    public static void popContent() {
++    public static void popContent(TranslatableContents content) {
+         var stack = translationStack.get();
+ 
+-        stack.remove(stack.size() - 1);
++        if (!stack.isEmpty() && stack.get(stack.size() - 1) == content) {
++            stack.remove(stack.size() - 1);
++        }
+     }
+ 
+     public static TranslatableContents getCurrent() {
+diff --git a/src/main/java/io/wispforest/owo/ui/base/BaseOwoContainerScreen.java b/src/main/java/io/wispforest/owo/ui/base/BaseOwoContainerScreen.java
+index 43e8cd1..7f4082c 100644
+--- a/src/main/java/io/wispforest/owo/ui/base/BaseOwoContainerScreen.java
++++ b/src/main/java/io/wispforest/owo/ui/base/BaseOwoContainerScreen.java
+@@ -96,8 +96,8 @@ public abstract class BaseOwoContainerScreen<R extends ParentUIComponent, S exte
+             }
+         }
+ 
+-        ScreenEvents.afterExtract(this).register((screen, drawContext, mouseX, mouseY, tickDelta) -> {
+-            this.drawComponentTooltip(drawContext, mouseX, mouseY, tickDelta);
++        ScreenEvents.afterExtract(this).register((screen, drawContext) -> {
++            this.drawComponentTooltip(drawContext, drawContext.mouseX(), drawContext.mouseY(), drawContext.partialTicks());
+         });
+     }
+ 
+@@ -204,13 +204,13 @@ public abstract class BaseOwoContainerScreen<R extends ParentUIComponent, S exte
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {}
++    public void extractBackground(GuiGraphicsExtractor graphics) {}
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor vanillaContext, int mouseX, int mouseY, float a) {
++    public void extractRenderState(GuiGraphicsExtractor vanillaContext) {
+         var context = OwoUIGraphics.of(vanillaContext);
+         if (!this.invalid) {
+-            super.extractRenderState(context, mouseX, mouseY, a);
++            super.extractRenderState(context);
+ 
+             if (this.uiAdapter.enableInspector) {
+                 for (int i = 0; i < this.menu.slots.size(); i++) {
+@@ -228,7 +228,6 @@ public abstract class BaseOwoContainerScreen<R extends ParentUIComponent, S exte
+                 }
+             }
+ 
+-            this.extractTooltip(context, mouseX, mouseY);
+         } else {
+             this.onClose();
+         }
+diff --git a/src/main/java/io/wispforest/owo/ui/base/BaseOwoScreen.java b/src/main/java/io/wispforest/owo/ui/base/BaseOwoScreen.java
+index 2780fed..20741e4 100644
+--- a/src/main/java/io/wispforest/owo/ui/base/BaseOwoScreen.java
++++ b/src/main/java/io/wispforest/owo/ui/base/BaseOwoScreen.java
+@@ -100,8 +100,8 @@ public abstract class BaseOwoScreen<R extends ParentUIComponent> extends Screen
+             }
+         }
+ 
+-        ScreenEvents.afterExtract(this).register((screen, drawContext, mouseX, mouseY, tickDelta) -> {
+-            this.drawComponentTooltip(drawContext, mouseX, mouseY, tickDelta);
++        ScreenEvents.afterExtract(this).register((screen, drawContext) -> {
++            this.drawComponentTooltip(drawContext, drawContext.mouseX(), drawContext.mouseY(), drawContext.partialTicks());
+         });
+     }
+ 
+@@ -123,12 +123,12 @@ public abstract class BaseOwoScreen<R extends ParentUIComponent> extends Screen
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {}
++    public void extractBackground(GuiGraphicsExtractor graphics) {}
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
+         if (!this.invalid) {
+-            super.extractRenderState(graphics, mouseX, mouseY, a);
++            super.extractRenderState(graphics);
+         } else {
+             this.onClose();
+         }
+diff --git a/src/main/java/io/wispforest/owo/ui/component/ButtonComponent.java b/src/main/java/io/wispforest/owo/ui/component/ButtonComponent.java
+index 09a34e6..421a1a9 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/ButtonComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/ButtonComponent.java
+@@ -1,5 +1,6 @@
+ package io.wispforest.owo.ui.component;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.Owo;
+ import io.wispforest.owo.mixin.ui.access.AbstractWidgetAccessor;
+ import io.wispforest.owo.mixin.ui.access.ButtonAccessor;
+@@ -15,7 +16,6 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.Button;
+ import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import org.w3c.dom.Element;
+@@ -39,8 +39,8 @@ public class ButtonComponent extends Button {
+     }
+ 
+     @Override
+-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+-        this.renderer.draw((OwoUIGraphics) graphics, this, a);
++    protected void extractContents(GuiGraphicsExtractor graphics) {
++        this.renderer.draw((OwoUIGraphics) graphics, this, graphics.partialTicks());
+ 
+         var textRenderer = Minecraft.getInstance().font;
+         int color = this.active ? 0xffffffff : 0xffa0a0a0;
+@@ -53,7 +53,7 @@ public class ButtonComponent extends Button {
+ 
+         var tooltip = ((AbstractWidgetAccessor) this).owo$getTooltip();
+         if (this.isHovered && tooltip.get() != null) {
+-            graphics.setTooltipForNextFrame(textRenderer, tooltip.get().toCharSequence(Minecraft.getInstance()), DefaultTooltipPositioner.INSTANCE, mouseX, mouseY, false);
++            graphics.setTooltipForNextFrame(textRenderer, tooltip.get().toCharSequence(Minecraft.getInstance()), DefaultTooltipPositioner.INSTANCE, graphics.mouseX(), graphics.mouseY(), false);
+         }
+     }
+ 
+@@ -133,7 +133,7 @@ public class ButtonComponent extends Button {
+                     renderV += button.height;
+                 }
+ 
+-                context.blit(RenderPipelines.GUI_TEXTURED, texture, button.getX(), button.getY(), u, renderV, button.width, button.height, textureWidth, textureHeight);
++                context.blit(GuiPipeline.TEXTURED, texture, button.getX(), button.getY(), u, renderV, button.width, button.height, textureWidth, textureHeight);
+             };
+         }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/component/ColorPickerComponent.java b/src/main/java/io/wispforest/owo/ui/component/ColorPickerComponent.java
+index 25865a6..6951608 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/ColorPickerComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/ColorPickerComponent.java
+@@ -133,8 +133,8 @@ public class ColorPickerComponent extends BaseUIComponent {
+     }
+ 
+     protected void updateFromMouse(double mouseX, double mouseY) {
+-        mouseX = Mth.clamp(mouseX - 1, 0, this.renderWidth());
+-        mouseY = Mth.clamp(mouseY - 1, 0, this.renderHeight());
++        mouseX = Math.clamp(mouseX - 1, 0, this.renderWidth());
++        mouseY = Math.clamp(mouseY - 1, 0, this.renderHeight());
+ 
+         if (this.lastClicked == Section.ALPHA_SELECTOR) {
+             this.alpha = 1f - (float) (mouseY / this.renderHeight());
+diff --git a/src/main/java/io/wispforest/owo/ui/component/DropdownComponent.java b/src/main/java/io/wispforest/owo/ui/component/DropdownComponent.java
+index 6c62345..5608d74 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/DropdownComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/DropdownComponent.java
+@@ -1,5 +1,6 @@
+ package io.wispforest.owo.ui.component;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.Owo;
+ import io.wispforest.owo.ui.base.BaseUIComponent;
+ import io.wispforest.owo.ui.container.UIContainers;
+@@ -12,7 +13,6 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.input.MouseButtonEvent;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import org.apache.commons.lang3.mutable.MutableBoolean;
+@@ -202,7 +202,7 @@ public class DropdownComponent extends FlowLayout {
+     }
+ 
+     protected static void drawIconFromTexture(OwoUIGraphics context, ParentUIComponent dropdown, int y, int u, int v) {
+-        context.blit(RenderPipelines.GUI_TEXTURED, ICONS_TEXTURE,
++        context.blit(GuiPipeline.TEXTURED, ICONS_TEXTURE,
+                 dropdown.x() + dropdown.width() - dropdown.padding().get().right() - 10, y,
+                 u, v,
+                 9, 9,
+diff --git a/src/main/java/io/wispforest/owo/ui/component/EntityComponent.java b/src/main/java/io/wispforest/owo/ui/component/EntityComponent.java
+index 0a4c12d..629681d 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/EntityComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/EntityComponent.java
+@@ -260,7 +260,7 @@ public class EntityComponent<E extends Entity> extends BaseUIComponent {
+                         Minecraft.getInstance().level.registryAccess().freeze(),
+                         Minecraft.getInstance().level.enabledFeatures(),
+                         "Wisp Forest Enterprises", null, null, Map.of(), null, Map.of(), ServerLinks.EMPTY, Map.of(),
+-                        true
++                        true, null
+                     )),
+                 null,
+                 null,
+diff --git a/src/main/java/io/wispforest/owo/ui/component/SliderComponent.java b/src/main/java/io/wispforest/owo/ui/component/SliderComponent.java
+index 2b00f96..4dae55a 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/SliderComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/SliderComponent.java
+@@ -31,7 +31,7 @@ public class SliderComponent extends AbstractSliderButton {
+     }
+ 
+     public SliderComponent value(double value) {
+-        value = Mth.clamp(value, 0, 1);
++        value = Math.clamp(value, 0, 1);
+ 
+         if (this.value != value) {
+             this.value = value;
+@@ -91,18 +91,16 @@ public class SliderComponent extends AbstractSliderButton {
+ 
+     @Override
+     public boolean onMouseScroll(double mouseX, double mouseY, double amount) {
+-        if (!this.active) return super.onMouseScroll(mouseX, mouseY, amount);
++        if (!this.active) return false;
+ 
+         this.value(this.value + this.scrollStep * amount);
+-
+-        super.onMouseScroll(mouseX, mouseY, amount);
+         return true;
+     }
+ 
+     @Override
+     public boolean onMouseUp(MouseButtonEvent click) {
+         this.slideEndEvents.sink().onSlideEnd();
+-        return super.onMouseUp(click);
++        return true;
+     }
+ 
+     @Override
+diff --git a/src/main/java/io/wispforest/owo/ui/component/SlimSliderComponent.java b/src/main/java/io/wispforest/owo/ui/component/SlimSliderComponent.java
+index 20d0c43..d731e27 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/SlimSliderComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/SlimSliderComponent.java
+@@ -1,5 +1,6 @@
+ package io.wispforest.owo.ui.component;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.Owo;
+ import io.wispforest.owo.ui.base.BaseUIComponent;
+ import io.wispforest.owo.ui.core.CursorStyle;
+@@ -14,7 +15,6 @@ import io.wispforest.owo.util.EventStream;
+ import io.wispforest.owo.util.Observable;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+ import net.minecraft.client.input.MouseButtonEvent;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+@@ -76,10 +76,10 @@ public class SlimSliderComponent extends BaseUIComponent {
+     public void draw(OwoUIGraphics graphics, int mouseX, int mouseY, float partialTicks, float delta) {
+         if (this.axis == Axis.HORIZONTAL) {
+             NinePatchTexture.draw(TRACK_TEXTURE, graphics, this.x + 1, this.y + 3, this.width - 2, 3);
+-            graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, (int) (this.x + (this.width - 4) * this.value.get()), this.y + 1, 0, 3, 4, 7, 4, 7, 16, 16);
++            graphics.blit(GuiPipeline.TEXTURED, TEXTURE, (int) (this.x + (this.width - 4) * this.value.get()), this.y + 1, 0, 3, 4, 7, 4, 7, 16, 16);
+         } else {
+             NinePatchTexture.draw(TRACK_TEXTURE, graphics, this.x + 3, this.y + 1, 3, this.height - 2);
+-            graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, this.x + 1, (int) (this.y + (this.height - 4) * this.value.get()), 4, 3, 7, 4, 7, 4, 16, 16);
++            graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.x + 1, (int) (this.y + (this.height - 4) * this.value.get()), 4, 3, 7, 4, 7, 4, 16, 16);
+         }
+     }
+ 
+@@ -129,7 +129,7 @@ public class SlimSliderComponent extends BaseUIComponent {
+             value = Math.round(value / this.stepSize) * this.stepSize;
+         }
+ 
+-        this.value.set(Mth.clamp(value / (this.max - this.min), 0, 1));
++        this.value.set(Math.clamp(value / (this.max - this.min), 0, 1));
+         return this;
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/component/SmallCheckboxComponent.java b/src/main/java/io/wispforest/owo/ui/component/SmallCheckboxComponent.java
+index efcca24..5c80d76 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/SmallCheckboxComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/SmallCheckboxComponent.java
+@@ -1,5 +1,6 @@
+ package io.wispforest.owo.ui.component;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.platform.InputConstants;
+ import io.wispforest.owo.Owo;
+ import io.wispforest.owo.ui.base.BaseUIComponent;
+@@ -16,7 +17,6 @@ import io.wispforest.owo.util.Observable;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.input.KeyEvent;
+ import net.minecraft.client.input.MouseButtonEvent;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.Nullable;
+@@ -51,9 +51,9 @@ public class SmallCheckboxComponent extends BaseUIComponent {
+             graphics.text(Minecraft.getInstance().font, this.label.get(), this.x + 13 + 2, this.y + 3, Color.WHITE.argb(), this.labelShadow);
+         }
+ 
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, this.x, this.y, 0, 0, 13, 13, 13, 13, 32, 16);
++        graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.x, this.y, 0, 0, 13, 13, 13, 13, 32, 16);
+         if (this.checked) {
+-            graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, this.x, this.y, 16, 0, 13, 13, 13, 13, 32, 16);
++            graphics.blit(GuiPipeline.TEXTURED, TEXTURE, this.x, this.y, 16, 0, 13, 13, 13, 13, 32, 16);
+         }
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/component/SpriteComponent.java b/src/main/java/io/wispforest/owo/ui/component/SpriteComponent.java
+index cd58ec7..39a7256 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/SpriteComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/SpriteComponent.java
+@@ -1,5 +1,6 @@
+ package io.wispforest.owo.ui.component;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.ui.base.BaseUIComponent;
+ import io.wispforest.owo.ui.core.OwoUIGraphics;
+ import io.wispforest.owo.ui.core.OwoUIPipelines;
+@@ -7,7 +8,6 @@ import io.wispforest.owo.ui.core.Sizing;
+ import io.wispforest.owo.ui.parsing.UIModel;
+ import io.wispforest.owo.ui.parsing.UIParsing;
+ import io.wispforest.owo.ui.util.SpriteUtilInvoker;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ import net.minecraft.client.resources.model.sprite.SpriteId;
+ import org.w3c.dom.Element;
+@@ -36,7 +36,7 @@ public class SpriteComponent extends BaseUIComponent {
+     @Override
+     public void draw(OwoUIGraphics graphics, int mouseX, int mouseY, float partialTicks, float delta) {
+         SpriteUtilInvoker.markSpriteActive(this.sprite);
+-        graphics.blitSprite(this.blend ? RenderPipelines.GUI_TEXTURED : OwoUIPipelines.GUI_TEXTURED_NO_BLEND, this.sprite, this.x, this.y, this.width, this.height);
++        graphics.blitSprite(this.blend ? GuiPipeline.TEXTURED : OwoUIPipelines.GUI_TEXTURED_NO_BLEND, this.sprite, this.x, this.y, this.width, this.height);
+     }
+ 
+     public SpriteComponent blend(boolean blend) {
+diff --git a/src/main/java/io/wispforest/owo/ui/component/TextBoxComponent.java b/src/main/java/io/wispforest/owo/ui/component/TextBoxComponent.java
+index 6b28c2a..5f5ef9b 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/TextBoxComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/TextBoxComponent.java
+@@ -66,13 +66,13 @@ public class TextBoxComponent extends EditBox {
+ 
+     @Override
+     public void updateX(int x) {
+-        super.updateX(x);
++        this.setX(x);
+         ((EditBoxAccessor) this).owo$updateTextPosition();
+     }
+ 
+     @Override
+     public void updateY(int y) {
+-        super.updateY(y);
++        this.setY(y);
+         ((EditBoxAccessor) this).owo$updateTextPosition();
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/component/TextureComponent.java b/src/main/java/io/wispforest/owo/ui/component/TextureComponent.java
+index ac4853c..5758f6b 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/TextureComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/TextureComponent.java
+@@ -1,10 +1,10 @@
+ package io.wispforest.owo.ui.component;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.ui.base.BaseUIComponent;
+ import io.wispforest.owo.ui.core.*;
+ import io.wispforest.owo.ui.parsing.UIModel;
+ import io.wispforest.owo.ui.parsing.UIParsing;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.resources.Identifier;
+ import org.w3c.dom.Element;
+ 
+@@ -60,7 +60,7 @@ public class TextureComponent extends BaseUIComponent {
+         int bottomEdge = Math.min(visibleArea.y() + visibleArea.height(), regionHeight);
+         int rightEdge = Math.min(visibleArea.x() + visibleArea.width(), regionWidth);
+ 
+-        graphics.blit(this.blend ? RenderPipelines.GUI_TEXTURED : OwoUIPipelines.GUI_TEXTURED_NO_BLEND,
++        graphics.blit(this.blend ? GuiPipeline.TEXTURED : OwoUIPipelines.GUI_TEXTURED_NO_BLEND,
+             this.texture,
+             visibleArea.x(),
+             visibleArea.y(),
+diff --git a/src/main/java/io/wispforest/owo/ui/component/VanillaWidgetComponent.java b/src/main/java/io/wispforest/owo/ui/component/VanillaWidgetComponent.java
+index 41d90d7..43ad52e 100644
+--- a/src/main/java/io/wispforest/owo/ui/component/VanillaWidgetComponent.java
++++ b/src/main/java/io/wispforest/owo/ui/component/VanillaWidgetComponent.java
+@@ -68,7 +68,7 @@ public class VanillaWidgetComponent extends BaseUIComponent {
+                 return 9;
+             }
+         } else if (this.widget instanceof TextAreaComponent textArea && textArea.maxLines() > 0) {
+-            return Mth.clamp(textArea.getInnerHeight() / 9 + 1, 2, textArea.maxLines()) * 9 + (textArea.displayCharCount() ? 9 + 12 : 9);
++            return Math.clamp(textArea.getInnerHeight() / 9 + 1, 2, textArea.maxLines()) * 9 + (textArea.displayCharCount() ? 9 + 12 : 9);
+         } else {
+             throw new UnsupportedOperationException(this.widget.getClass().getSimpleName() + " does not support Sizing.content() on the vertical axis");
+         }
+@@ -144,12 +144,12 @@ public class VanillaWidgetComponent extends BaseUIComponent {
+ 
+     @Override
+     public void draw(OwoUIGraphics graphics, int mouseX, int mouseY, float partialTicks, float delta) {
+-        this.widget.extractRenderState(graphics, mouseX, mouseY, 0);
++        this.widget.extractRenderState(graphics);
+     }
+ 
+     @Override
+     public boolean shouldDrawTooltip(double mouseX, double mouseY) {
+-        return this.widget.visible && this.widget.active && super.shouldDrawTooltip(mouseX, mouseY);
++        return this.widget.isVisible() && this.widget.active && super.shouldDrawTooltip(mouseX, mouseY);
+     }
+ 
+     @Override
+diff --git a/src/main/java/io/wispforest/owo/ui/container/ScrollContainer.java b/src/main/java/io/wispforest/owo/ui/container/ScrollContainer.java
+index c786aa1..04c97e0 100644
+--- a/src/main/java/io/wispforest/owo/ui/container/ScrollContainer.java
++++ b/src/main/java/io/wispforest/owo/ui/container/ScrollContainer.java
+@@ -78,7 +78,7 @@ public class ScrollContainer<C extends UIComponent> extends WrappingParentUIComp
+         super.layout(space);
+ 
+         this.maxScroll = Math.max(0, this.direction.sizeGetter.apply(child) - (this.direction.sizeGetter.apply(this) - this.direction.insetGetter.apply(this.padding.get())));
+-        this.scrollOffset = Mth.clamp(this.scrollOffset, 0, this.maxScroll + .5);
++        this.scrollOffset = Math.clamp(this.scrollOffset, 0, this.maxScroll + .5);
+         this.childSize = this.direction.sizeGetter.apply(this.child);
+         this.lastScrollPosition = -1;
+     }
+@@ -257,7 +257,7 @@ public class ScrollContainer<C extends UIComponent> extends WrappingParentUIComp
+     }
+ 
+     protected void scrollBy(double offset, boolean instant, boolean showScrollbar) {
+-        this.scrollOffset = Mth.clamp(this.scrollOffset + offset, 0, this.maxScroll + .5);
++        this.scrollOffset = Math.clamp(this.scrollOffset + offset, 0, this.maxScroll + .5);
+         if (instant) this.currentScrollPosition = this.scrollOffset;
+         if (showScrollbar) this.lastScrollbarInteractTime = System.currentTimeMillis() + 1250;
+     }
+@@ -271,9 +271,9 @@ public class ScrollContainer<C extends UIComponent> extends WrappingParentUIComp
+      */
+     public ScrollContainer<C> scrollTo(UIComponent component) {
+         if (this.direction == ScrollDirection.VERTICAL) {
+-            this.scrollOffset = Mth.clamp(this.scrollOffset - (this.y - component.y() + component.margins().get().top()), 0, this.maxScroll);
++            this.scrollOffset = Math.clamp(this.scrollOffset - (this.y - component.y() + component.margins().get().top()), 0, this.maxScroll);
+         } else {
+-            this.scrollOffset = Mth.clamp(this.scrollOffset - (this.x - component.x() + component.margins().get().right()), 0, this.maxScroll);
++            this.scrollOffset = Math.clamp(this.scrollOffset - (this.x - component.x() + component.margins().get().right()), 0, this.maxScroll);
+         }
+         return this;
+     }
+@@ -382,7 +382,7 @@ public class ScrollContainer<C extends UIComponent> extends WrappingParentUIComp
+             return (context, x, y, width, height, trackX, trackY, trackWidth, trackHeight, lastInteractTime, direction, active) -> {
+                 if (!active) return;
+ 
+-                final var progress = Easing.SINE.apply(Mth.clamp(lastInteractTime - System.currentTimeMillis(), 0, 750) / 750f);
++                final var progress = Easing.SINE.apply(Math.clamp(lastInteractTime - System.currentTimeMillis(), 0, 750) / 750f);
+                 int alpha = (int) (progress * (scrollbarColor >>> 24));
+ 
+                 context.fill(
+diff --git a/src/main/java/io/wispforest/owo/ui/core/Animation.java b/src/main/java/io/wispforest/owo/ui/core/Animation.java
+index 4525060..ebb3bdb 100644
+--- a/src/main/java/io/wispforest/owo/ui/core/Animation.java
++++ b/src/main/java/io/wispforest/owo/ui/core/Animation.java
+@@ -48,7 +48,7 @@ public class Animation<A extends Animatable<A>> {
+             else return;
+         }
+ 
+-        this.delta = Mth.clamp(this.delta + (delta * 50 / duration) * this.direction.multiplier, 0, 1);
++        this.delta = Math.clamp(this.delta + (delta * 50 / duration) * this.direction.multiplier, 0, 1);
+ 
+         this.setter.accept(this.from.interpolate(this.to, this.easing.apply(this.delta)));
+     }
+diff --git a/src/main/java/io/wispforest/owo/ui/core/Color.java b/src/main/java/io/wispforest/owo/ui/core/Color.java
+index 6aed6c4..b894fe1 100644
+--- a/src/main/java/io/wispforest/owo/ui/core/Color.java
++++ b/src/main/java/io/wispforest/owo/ui/core/Color.java
+@@ -71,7 +71,7 @@ public record Color(float red, float green, float blue, float alpha) implements
+     }
+ 
+     public static Color ofDye(@NotNull DyeColor dyeColor) {
+-        return ofArgb(dyeColor.getTextureDiffuseColor());
++        return ofArgb(net.minecraft.util.CommonColors.TEXTURE_TINT_COLORS.pick(dyeColor));
+     }
+ 
+     /**
+diff --git a/src/main/java/io/wispforest/owo/ui/core/OwoUIAdapter.java b/src/main/java/io/wispforest/owo/ui/core/OwoUIAdapter.java
+index 08981fd..d6d6179 100644
+--- a/src/main/java/io/wispforest/owo/ui/core/OwoUIAdapter.java
++++ b/src/main/java/io/wispforest/owo/ui/core/OwoUIAdapter.java
+@@ -9,6 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.Renderable;
+ import net.minecraft.client.gui.components.events.GuiEventListener;
+ import net.minecraft.client.gui.narration.NarratableEntry;
++import net.minecraft.client.gui.narration.NarrationTrigger;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.input.CharacterEvent;
+@@ -164,6 +165,10 @@ public class OwoUIAdapter<R extends ParentUIComponent> implements GuiEventListen
+     }
+ 
+     @Override
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        this.extractRenderState(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
++    }
++
+     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+         if (!(graphics instanceof OwoUIGraphics)) graphics = OwoUIGraphics.of(graphics);
+         var owoGraphics = (OwoUIGraphics) graphics;
+@@ -211,7 +216,7 @@ public class OwoUIAdapter<R extends ParentUIComponent> implements GuiEventListen
+         final var delta = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();
+ 
+         this.rootComponent.drawTooltip(owoContext, mouseX, mouseY, partialTicks, delta);
+-        graphics.extractDeferredElements(mouseX, mouseY, partialTicks);
++        graphics.extractDeferredElements();
+     }
+ 
+     @Override
+@@ -272,7 +277,7 @@ public class OwoUIAdapter<R extends ParentUIComponent> implements GuiEventListen
+     }
+ 
+     @Override
+-    public NarrationPriority narrationPriority() {
++    public NarrationPriority narrationPriority(NarrationTrigger trigger) {
+         return NarrationPriority.NONE;
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/core/OwoUIGraphics.java b/src/main/java/io/wispforest/owo/ui/core/OwoUIGraphics.java
+index c5ebf9d..7cf8120 100644
+--- a/src/main/java/io/wispforest/owo/ui/core/OwoUIGraphics.java
++++ b/src/main/java/io/wispforest/owo/ui/core/OwoUIGraphics.java
+@@ -1,7 +1,7 @@
+ package io.wispforest.owo.ui.core;
+ 
+ import com.google.common.base.Preconditions;
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.mixin.ui.access.GuiGraphicsExtractorAccessor;
+ import io.wispforest.owo.ui.event.WindowResizeCallback;
+ import io.wispforest.owo.ui.renderstate.CircleElementRenderState;
+@@ -18,7 +18,6 @@ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
+ import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.client.renderer.state.gui.GuiRenderState;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.Style;
+@@ -47,8 +46,8 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+         var owoContext = new OwoUIGraphics(
+             Minecraft.getInstance(),
+             graphics.guiRenderState,
+-            ((GuiGraphicsExtractorAccessor) graphics).owo$getMouseY(),
+-            ((GuiGraphicsExtractorAccessor) graphics).owo$getMouseX(),
++            graphics.mouseX(),
++            graphics.mouseY(),
+             ((GuiGraphicsExtractorAccessor) graphics)::owo$setDeferredTooltip
+         );
+ 
+@@ -78,7 +77,7 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+     }
+ 
+     public void drawRectOutline(int x, int y, int width, int height, int color) {
+-        drawRectOutline(RenderPipelines.GUI, x, y, width, height, color);
++        drawRectOutline(GuiPipeline.DEFAULT, x, y, width, height, color);
+     }
+ 
+     /**
+@@ -90,7 +89,7 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+      * @param height The height of the rectangle
+      * @param color  The color of the rectangle
+      */
+-    public void drawRectOutline(RenderPipeline pipeline, int x, int y, int width, int height, int color) {
++    public void drawRectOutline(GuiPipeline pipeline, int x, int y, int width, int height, int color) {
+         this.fill(pipeline, x, y, x + width, y + 1, color);
+         this.fill(pipeline, x, y + height - 1, x + width, y + height, color);
+ 
+@@ -99,7 +98,7 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+     }
+ 
+     public void drawGradientRect(int x, int y, int width, int height, int topLeftColor, int topRightColor, int bottomRightColor, int bottomLeftColor) {
+-        this.drawGradientRect(RenderPipelines.GUI, x, y, width, height, topLeftColor, topRightColor, bottomRightColor, bottomLeftColor);
++        this.drawGradientRect(GuiPipeline.DEFAULT, x, y, width, height, topLeftColor, topRightColor, bottomRightColor, bottomLeftColor);
+     }
+ 
+     /**
+@@ -114,7 +113,7 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+      * @param bottomRightColor The color at the rectangle's bottom right corner
+      * @param bottomLeftColor  The color at the rectangle's bottom left corner
+      */
+-    public void drawGradientRect(RenderPipeline pipeline, int x, int y, int width, int height, int topLeftColor, int topRightColor, int bottomRightColor, int bottomLeftColor) {
++    public void drawGradientRect(GuiPipeline pipeline, int x, int y, int width, int height, int topLeftColor, int topRightColor, int bottomRightColor, int bottomLeftColor) {
+         this.guiRenderState.addGuiElement(new GradientQuadElementRenderState(
+             pipeline,
+             new Matrix3x2f(this.pose()),
+@@ -183,10 +182,10 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+     }
+ 
+     public void drawLine(int x1, int y1, int x2, int y2, double thiccness, Color color) {
+-        drawLine(RenderPipelines.GUI, x1, y1, x2, y2, thiccness, color);
++        drawLine(GuiPipeline.DEFAULT, x1, y1, x2, y2, thiccness, color);
+     }
+ 
+-    public void drawLine(RenderPipeline pipeline, int x1, int y1, int x2, int y2, double thiccness, Color color) {
++    public void drawLine(GuiPipeline pipeline, int x1, int y1, int x2, int y2, double thiccness, Color color) {
+         this.guiRenderState.addGuiElement(new LineElementRenderState(
+             pipeline,
+             new Matrix3x2f(this.pose()),
+@@ -205,11 +204,11 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+         drawCircle(OwoUIPipelines.GUI_TRIANGLE_FAN, centerX, centerY, angleFrom, angleTo, segments, radius, color);
+     }
+ 
+-    public void drawCircle(RenderPipeline pipeline, int centerX, int centerY, int segments, double radius, Color color) {
++    public void drawCircle(GuiPipeline pipeline, int centerX, int centerY, int segments, double radius, Color color) {
+         drawCircle(pipeline, centerX, centerY, 0, 360, segments, radius, color);
+     }
+ 
+-    public void drawCircle(RenderPipeline pipeline, int centerX, int centerY, double angleFrom, double angleTo, int segments, double radius, Color color) {
++    public void drawCircle(GuiPipeline pipeline, int centerX, int centerY, double angleFrom, double angleTo, int segments, double radius, Color color) {
+         Preconditions.checkArgument(angleFrom < angleTo, "angleFrom must be less than angleTo");
+ 
+         this.guiRenderState.addGuiElement(new CircleElementRenderState(
+@@ -228,11 +227,11 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+         drawRing(OwoUIPipelines.GUI_TRIANGLE_STRIP, centerX, centerY, angleFrom, angleTo, segments, innerRadius, outerRadius, innerColor, outerColor);
+     }
+ 
+-    public void drawRing(RenderPipeline pipeline, int centerX, int centerY, int segments, double innerRadius, double outerRadius, Color innerColor, Color outerColor) {
++    public void drawRing(GuiPipeline pipeline, int centerX, int centerY, int segments, double innerRadius, double outerRadius, Color innerColor, Color outerColor) {
+         drawRing(pipeline, centerX, centerY, 0d, 360d, segments, innerRadius, outerRadius, innerColor, outerColor);
+     }
+ 
+-    public void drawRing(RenderPipeline pipeline, int centerX, int centerY, double angleFrom, double angleTo, int segments, double innerRadius, double outerRadius, Color innerColor, Color outerColor) {
++    public void drawRing(GuiPipeline pipeline, int centerX, int centerY, double angleFrom, double angleTo, int segments, double innerRadius, double outerRadius, Color innerColor, Color outerColor) {
+         Preconditions.checkArgument(angleFrom < angleTo, "angleFrom must be less than angleTo");
+         Preconditions.checkArgument(innerRadius < outerRadius, "innerRadius must be less than outerRadius");
+ 
+@@ -249,19 +248,19 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+     }
+ 
+     public void drawTooltip(Font textRenderer, int x, int y, List<ClientTooltipComponent> components, @Nullable Identifier texture) {
+-        this.tooltip(textRenderer, components, x, y, DefaultTooltipPositioner.INSTANCE, texture, true);
++        this.tooltip(textRenderer, components, x, y, DefaultTooltipPositioner.INSTANCE, texture, 1);
+     }
+ 
+     @Override
+-    protected void setTooltipForNextFrameInternal(Font textRenderer, List<ClientTooltipComponent> components, int x, int y, ClientTooltipPositioner positioner, @Nullable Identifier texture, boolean replaceExisting) {
+-        super.setTooltipForNextFrameInternal(textRenderer, components, x, y, positioner, texture, replaceExisting);
++    protected void setTooltipForNextFrameInternal(Font textRenderer, List<ClientTooltipComponent> components, int x, int y, ClientTooltipPositioner positioner, @Nullable Identifier texture, boolean replaceExisting, int linesBeforeExtraSpace) {
++        super.setTooltipForNextFrameInternal(textRenderer, components, x, y, positioner, texture, replaceExisting, linesBeforeExtraSpace);
+         this.setTooltipDrawer.accept(((GuiGraphicsExtractorAccessor) this).owo$getDeferredTooltip());
+     }
+ 
+     // --- debug rendering ---
+ 
+     public static void drawInsets(OwoUIGraphics self, int x, int y, int width, int height, Insets insets, int color) {
+-        drawInsets(self, RenderPipelines.GUI, x, y, width, height, insets, color);
++        drawInsets(self, GuiPipeline.DEFAULT, x, y, width, height, insets, color);
+     }
+ 
+     /**
+@@ -275,7 +274,7 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+      * @param insets The insets to draw around the rectangle
+      * @param color  The color to draw the inset area with
+      */
+-    public static void drawInsets(OwoUIGraphics self, RenderPipeline pipeline, int x, int y, int width, int height, Insets insets, int color) {
++    public static void drawInsets(OwoUIGraphics self, GuiPipeline pipeline, int x, int y, int width, int height, Insets insets, int color) {
+         self.fill(pipeline, x - insets.left(), y - insets.top(), x + width + insets.right(), y, color);
+         self.fill(pipeline, x - insets.left(), y + height, x + width + insets.right(), y + height + insets.bottom(), color);
+ 
+@@ -303,7 +302,7 @@ public class OwoUIGraphics extends GuiGraphicsExtractor {
+             children.add(root.childAt((int) mouseX, (int) mouseY));
+         }
+ 
+-        var pipeline = RenderPipelines.GUI;
++        var pipeline = GuiPipeline.DEFAULT;
+ 
+         for (var child : children) {
+             if (child instanceof ParentUIComponent parentComponent) {
+diff --git a/src/main/java/io/wispforest/owo/ui/core/OwoUIPipelines.java b/src/main/java/io/wispforest/owo/ui/core/OwoUIPipelines.java
+index 7456337..1828afd 100644
+--- a/src/main/java/io/wispforest/owo/ui/core/OwoUIPipelines.java
++++ b/src/main/java/io/wispforest/owo/ui/core/OwoUIPipelines.java
+@@ -1,67 +1,76 @@
+ package io.wispforest.owo.ui.core;
+ 
++import com.mojang.blaze3d.pipeline.RenderPipeline;
++import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+ import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+ import com.mojang.renderpearl.api.pipeline.BlendFunction;
+ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+-import com.mojang.renderpearl.api.pipeline.UniformType;
+-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+-import net.minecraft.client.renderer.RenderPipelines;
++import com.mojang.renderpearl.api.pipeline.UniformType;
++import net.minecraft.client.gui.GuiPipeline;
++import net.minecraft.client.renderer.BindGroupLayouts;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.ApiStatus;
+ 
+-import java.util.Optional;
+-
+ public final class OwoUIPipelines {
+ 
+-    public static final RenderPipeline.Snippet HSV_SNIPPET = RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+-        .withVertexShader(Identifier.withDefaultNamespace("core/gui"))
+-        .withFragmentShader(Identifier.fromNamespaceAndPath("owo", "core/spectrum"))
++    private static final RenderPipeline.Snippet GUI_SNIPPET = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
++        .withBindGroupLayout(BindGroupLayouts.PROJECTION)
++        .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
++        .withVertexShader("core/gui")
++        .withFragmentShader("core/gui")
++        .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+         .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+         .withPrimitiveTopology(PrimitiveTopology.QUADS)
++        .buildSnippet();
++
++    public static final RenderPipeline.Snippet GUI_TEXTURED_SNIPPET = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
++        .withBindGroupLayout(BindGroupLayouts.PROJECTION)
++        .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
++        .withVertexShader("core/position_tex_color")
++        .withFragmentShader("core/position_tex_color")
++        .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+         .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
++        .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
++        .withPrimitiveTopology(PrimitiveTopology.QUADS)
+         .buildSnippet();
+ 
+-    public static final RenderPipeline GUI_HSV = RenderPipeline.builder(HSV_SNIPPET)
++    public static final GuiPipeline GUI_HSV = GuiPipeline.of(() -> RenderPipeline.builder(GUI_SNIPPET)
+         .withLocation(Identifier.fromNamespaceAndPath("owo", "pipeline/gui_hsv"))
+-        .build();
++        .withFragmentShader(Identifier.fromNamespaceAndPath("owo", "core/spectrum"))
++        .build());
+ 
+-    public static final RenderPipeline GUI_BLUR = RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
++    public static final GuiPipeline GUI_BLUR = GuiPipeline.of(() -> RenderPipeline.builder(GUI_SNIPPET)
+         .withLocation(Identifier.fromNamespaceAndPath("owo", "pipeline/gui_blur"))
+         .withVertexBinding(0, DefaultVertexFormat.POSITION)
+         .withPrimitiveTopology(PrimitiveTopology.QUADS)
+         .withVertexShader(Identifier.fromNamespaceAndPath("owo", "core/blur"))
+         .withFragmentShader(Identifier.fromNamespaceAndPath("owo", "core/blur"))
+         .withBindGroupLayout(BindGroupLayout.builder()
+-            .withUniform("InputSampler", com.mojang.renderpearl.api.pipeline.UniformType.COMBINED_IMAGE_SAMPLER)
++            .withUniform("InputSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+             .withUniform("BlurSettings", UniformType.UNIFORM_BUFFER)
+             .build())
+-        .build();
++        .build());
+ 
+-    public static final RenderPipeline GUI_TRIANGLE_FAN = RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
++    public static final GuiPipeline GUI_TRIANGLE_FAN = GuiPipeline.of(() -> RenderPipeline.builder(GUI_SNIPPET)
+         .withLocation(Identifier.fromNamespaceAndPath("owo", "pipeline/gui_triangle_fan"))
+         .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+         .withPrimitiveTopology(PrimitiveTopology.TRIANGLE_FAN)
+-        .build();
++        .build());
+ 
+-    public static final RenderPipeline GUI_TRIANGLE_STRIP = RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
++    public static final GuiPipeline GUI_TRIANGLE_STRIP = GuiPipeline.of(() -> RenderPipeline.builder(GUI_SNIPPET)
+         .withLocation(Identifier.fromNamespaceAndPath("owo", "pipeline/gui_triangle_strip"))
+         .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+         .withPrimitiveTopology(PrimitiveTopology.TRIANGLE_STRIP)
+-        .build();
++        .build());
+ 
+-    public static final RenderPipeline GUI_TEXTURED_NO_BLEND = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
++    public static final GuiPipeline GUI_TEXTURED_NO_BLEND = GuiPipeline.of(() -> RenderPipeline.builder(GUI_TEXTURED_SNIPPET)
+         .withLocation(Identifier.fromNamespaceAndPath("owo", "pipeline/gui_textured"))
+         .withColorTargetState(ColorTargetState.DEFAULT)
+-        .build();
++        .build());
+ 
+     @ApiStatus.Internal
+     public static void register() {
+-        RenderPipelines.register(GUI_HSV);
+-        RenderPipelines.register(GUI_BLUR);
+-        RenderPipelines.register(GUI_TRIANGLE_FAN);
+-        RenderPipelines.register(GUI_TRIANGLE_STRIP);
+-        RenderPipelines.register(GUI_TEXTURED_NO_BLEND);
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/ui/core/Surface.java b/src/main/java/io/wispforest/owo/ui/core/Surface.java
+index 51b1712..dfb8244 100644
+--- a/src/main/java/io/wispforest/owo/ui/core/Surface.java
++++ b/src/main/java/io/wispforest/owo/ui/core/Surface.java
+@@ -1,5 +1,6 @@
+ package io.wispforest.owo.ui.core;
+ 
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.owo.mixin.braid.GameRendererAccessor;
+ import io.wispforest.owo.mixin.braid.GuiRendererAccessor;
+ import io.wispforest.owo.ui.parsing.UIModelParsingException;
+@@ -11,7 +12,6 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+ import net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil;
+ import net.minecraft.client.renderer.CubeMap;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.Nullable;
+ import org.joml.Matrix3x2f;
+@@ -89,7 +89,7 @@ public interface Surface {
+ 
+     static Surface tiled(Identifier texture, int textureWidth, int textureHeight) {
+         return (context, component) -> {
+-            context.blit(RenderPipelines.GUI_TEXTURED, texture, component.x(), component.y(), 0, 0, component.width(), component.height(), textureWidth, textureHeight);
++            context.blit(GuiPipeline.TEXTURED, texture, component.x(), component.y(), 0, 0, component.width(), component.height(), textureWidth, textureHeight);
+         };
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/hud/Hud.java b/src/main/java/io/wispforest/owo/ui/hud/Hud.java
+index b4608ac..98ee3da 100644
+--- a/src/main/java/io/wispforest/owo/ui/hud/Hud.java
++++ b/src/main/java/io/wispforest/owo/ui/hud/Hud.java
+@@ -106,9 +106,9 @@ public class Hud {
+             }
+         });
+ 
+-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("owo", "owo_ui_hud"), (context, tickCounter) -> {
++        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("owo", "owo_ui_hud"), context -> {
+             if (adapter == null || suppress || Minecraft.getInstance().gui.hud.isHidden()) return;
+-            adapter.extractRenderState(context, -69, -69, tickCounter.getGameTimeDeltaPartialTick(false));
++            context.extractWithoutMouse(() -> adapter.extractRenderState(context));
+         });
+     }
+ }
+diff --git a/src/main/java/io/wispforest/owo/ui/hud/HudInspectorScreen.java b/src/main/java/io/wispforest/owo/ui/hud/HudInspectorScreen.java
+index 21c9eb9..04901a8 100644
+--- a/src/main/java/io/wispforest/owo/ui/hud/HudInspectorScreen.java
++++ b/src/main/java/io/wispforest/owo/ui/hud/HudInspectorScreen.java
+@@ -16,11 +16,11 @@ public class HudInspectorScreen extends Screen implements CommandOpenedScreen {
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+-        super.extractRenderState(graphics, mouseX, mouseY, delta);
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        super.extractRenderState(graphics);
+ 
+         if (Hud.adapter == null) return;
+-        Hud.adapter.extractRenderState(graphics, mouseX, mouseY, delta);
++        Hud.adapter.extractRenderState(graphics);
+     }
+ 
+     @Override
+diff --git a/src/main/java/io/wispforest/owo/ui/layers/Layers.java b/src/main/java/io/wispforest/owo/ui/layers/Layers.java
+index 9f9a5e0..c579e47 100644
+--- a/src/main/java/io/wispforest/owo/ui/layers/Layers.java
++++ b/src/main/java/io/wispforest/owo/ui/layers/Layers.java
+@@ -84,19 +84,19 @@ public final class Layers {
+                 }
+             });
+ 
+-            ScreenEvents.beforeExtract(screeen).register((screen, context, mouseX, mouseY, tickDelta) -> {
++            ScreenEvents.beforeExtract(screeen).register((screen, context) -> {
+                 for (var instance : getInstances(screen)) {
+                     if (instance.aggressivePositioning) instance.dispatchLayoutUpdates();
+                 }
+             });
+ 
+-            ScreenEvents.afterExtract(screeen).register((screen, context, mouseX, mouseY, tickDelta) -> {
++            ScreenEvents.afterExtract(screeen).register((screen, context) -> {
+                 for (var instance : getInstances(screen)) {
+-                    instance.adapter.extractRenderState(context, mouseX, mouseY, tickDelta);
++                    instance.adapter.extractRenderState(context);
+                 }
+ 
+                 for (var instance : getInstances(screen)) {
+-                    instance.adapter.drawTooltip(context, mouseX, mouseY, tickDelta);
++                    instance.adapter.drawTooltip(context, context.mouseX(), context.mouseY(), context.partialTicks());
+                 }
+             });
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/renderstate/BlurQuadElementRenderState.java b/src/main/java/io/wispforest/owo/ui/renderstate/BlurQuadElementRenderState.java
+index 1b7e38c..f4badb8 100644
+--- a/src/main/java/io/wispforest/owo/ui/renderstate/BlurQuadElementRenderState.java
++++ b/src/main/java/io/wispforest/owo/ui/renderstate/BlurQuadElementRenderState.java
+@@ -5,7 +5,7 @@ import com.google.common.collect.MapMaker;
+ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+ import com.mojang.blaze3d.buffers.Std140Builder;
+ import com.mojang.blaze3d.buffers.Std140SizeCalculator;
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.pipeline.TextureTarget;
+ import com.mojang.blaze3d.systems.RenderSystem;
+@@ -32,7 +32,7 @@ import java.nio.ByteBuffer;
+ import java.util.Map;
+ 
+ public record BlurQuadElementRenderState(
+-    RenderPipeline pipeline,
++    GuiPipeline pipeline,
+     Matrix3x2f pose,
+     ScreenRectangle bounds,
+     ScreenRectangle scissorArea,
+@@ -81,7 +81,7 @@ public record BlurQuadElementRenderState(
+     }
+ 
+     @Override
+-    public RenderPipeline pipeline() {
++    public GuiPipeline pipeline() {
+         return this.pipeline;
+     }
+ 
+@@ -124,7 +124,7 @@ public record BlurQuadElementRenderState(
+ 
+     public static class Uniforms {
+         public static final int SIZE = new Std140SizeCalculator().putVec2().putFloat().putFloat().putFloat().get();
+-        private final DynamicGpuDataStorage<Value> storage = new DynamicGpuDataStorageMapped<>("Blur Settings UBO", SIZE, 4, GpuBuffer.USAGE_UNIFORM);
++        private final DynamicGpuDataStorage<Value> storage = new DynamicGpuDataStorageMapped<>("Blur Settings UBO", SIZE, GpuBuffer.USAGE_UNIFORM, 4);
+ 
+         public void clear() {
+             this.storage.endFrame();
+diff --git a/src/main/java/io/wispforest/owo/ui/renderstate/CircleElementRenderState.java b/src/main/java/io/wispforest/owo/ui/renderstate/CircleElementRenderState.java
+index d6e8854..b1f15f7 100644
+--- a/src/main/java/io/wispforest/owo/ui/renderstate/CircleElementRenderState.java
++++ b/src/main/java/io/wispforest/owo/ui/renderstate/CircleElementRenderState.java
+@@ -1,6 +1,6 @@
+ package io.wispforest.owo.ui.renderstate;
+ 
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import io.wispforest.owo.ui.core.Color;
+ import net.minecraft.client.gui.navigation.ScreenPosition;
+@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
+ import org.joml.Matrix3x2f;
+ 
+ public record CircleElementRenderState(
+-    RenderPipeline pipeline,
++    GuiPipeline pipeline,
+     Matrix3x2f pose,
+     ScreenRectangle scissorArea,
+     int centerX,
+@@ -37,7 +37,7 @@ public record CircleElementRenderState(
+     }
+ 
+     @Override
+-    public RenderPipeline pipeline() {
++    public GuiPipeline pipeline() {
+         return this.pipeline;
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/renderstate/GradientQuadElementRenderState.java b/src/main/java/io/wispforest/owo/ui/renderstate/GradientQuadElementRenderState.java
+index fb169fb..e23ec8e 100644
+--- a/src/main/java/io/wispforest/owo/ui/renderstate/GradientQuadElementRenderState.java
++++ b/src/main/java/io/wispforest/owo/ui/renderstate/GradientQuadElementRenderState.java
+@@ -1,6 +1,6 @@
+ package io.wispforest.owo.ui.renderstate;
+ 
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import io.wispforest.owo.ui.core.Color;
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
+ import org.joml.Matrix3x2f;
+ 
+ public record GradientQuadElementRenderState(
+-    RenderPipeline pipeline,
++    GuiPipeline pipeline,
+     Matrix3x2f pose,
+     ScreenRectangle bounds,
+     ScreenRectangle scissorArea,
+@@ -29,7 +29,7 @@ public record GradientQuadElementRenderState(
+     }
+ 
+     @Override
+-    public RenderPipeline pipeline() {
++    public GuiPipeline pipeline() {
+         return this.pipeline;
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/renderstate/LineElementRenderState.java b/src/main/java/io/wispforest/owo/ui/renderstate/LineElementRenderState.java
+index 1e189c6..cd37484 100644
+--- a/src/main/java/io/wispforest/owo/ui/renderstate/LineElementRenderState.java
++++ b/src/main/java/io/wispforest/owo/ui/renderstate/LineElementRenderState.java
+@@ -1,6 +1,6 @@
+ package io.wispforest.owo.ui.renderstate;
+ 
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import io.wispforest.owo.ui.core.Color;
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+@@ -10,7 +10,7 @@ import org.joml.Matrix3x2f;
+ import org.joml.Vector2d;
+ 
+ public record LineElementRenderState(
+-    RenderPipeline pipeline,
++    GuiPipeline pipeline,
+     Matrix3x2f pose,
+     ScreenRectangle scissorArea,
+     int x0,
+diff --git a/src/main/java/io/wispforest/owo/ui/renderstate/RingElementRenderState.java b/src/main/java/io/wispforest/owo/ui/renderstate/RingElementRenderState.java
+index 24b18ed..a7cd7a2 100644
+--- a/src/main/java/io/wispforest/owo/ui/renderstate/RingElementRenderState.java
++++ b/src/main/java/io/wispforest/owo/ui/renderstate/RingElementRenderState.java
+@@ -1,6 +1,6 @@
+ package io.wispforest.owo.ui.renderstate;
+ 
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import io.wispforest.owo.ui.core.Color;
+ import net.minecraft.client.gui.navigation.ScreenPosition;
+@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
+ import org.joml.Matrix3x2f;
+ 
+ public record RingElementRenderState(
+-    RenderPipeline pipeline,
++    GuiPipeline pipeline,
+     Matrix3x2f pose,
+     ScreenRectangle scissorArea,
+     int centerX,
+@@ -41,7 +41,7 @@ public record RingElementRenderState(
+     }
+ 
+     @Override
+-    public RenderPipeline pipeline() {
++    public GuiPipeline pipeline() {
+         return this.pipeline;
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/util/NinePatchTexture.java b/src/main/java/io/wispforest/owo/ui/util/NinePatchTexture.java
+index b26b954..5206a3d 100644
+--- a/src/main/java/io/wispforest/owo/ui/util/NinePatchTexture.java
++++ b/src/main/java/io/wispforest/owo/ui/util/NinePatchTexture.java
+@@ -1,6 +1,6 @@
+ package io.wispforest.owo.ui.util;
+ 
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import io.wispforest.endec.Endec;
+ import io.wispforest.endec.StructEndec;
+ import io.wispforest.endec.impl.StructEndecBuilder;
+@@ -12,7 +12,6 @@ import io.wispforest.owo.ui.core.OwoUIGraphics;
+ import io.wispforest.owo.ui.core.PositionedRectangle;
+ import io.wispforest.owo.ui.core.Size;
+ import net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.resources.FileToIdConverter;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.ResourceManager;
+@@ -71,14 +70,14 @@ public class NinePatchTexture {
+     }
+ 
+     public void draw(OwoUIGraphics context, int x, int y, int width, int height, Color color) {
+-        this.draw(context, RenderPipelines.GUI_TEXTURED, x, y, width, height, color);
++        this.draw(context, GuiPipeline.TEXTURED, x, y, width, height, color);
+     }
+ 
+-    public void draw(OwoUIGraphics context, RenderPipeline pipeline, int x, int y, int width, int height) {
++    public void draw(OwoUIGraphics context, GuiPipeline pipeline, int x, int y, int width, int height) {
+         this.draw(context, pipeline, x, y, width, height, Color.WHITE);
+     }
+ 
+-    public void draw(OwoUIGraphics context, RenderPipeline pipeline, int x, int y, int width, int height, Color color) {
++    public void draw(OwoUIGraphics context, GuiPipeline pipeline, int x, int y, int width, int height, Color color) {
+         int rightEdge = this.cornerPatchSize().width() + this.centerPatchSize().width();
+         int bottomEdge = this.cornerPatchSize().height() + this.centerPatchSize().height();
+ 
+@@ -94,7 +93,7 @@ public class NinePatchTexture {
+         }
+     }
+ 
+-    protected void drawStretched(OwoUIGraphics context, RenderPipeline pipeline, int x, int y, int width, int height, Color color) {
++    protected void drawStretched(OwoUIGraphics context, GuiPipeline pipeline, int x, int y, int width, int height, Color color) {
+         int doubleCornerHeight = this.cornerPatchSize().height() * 2;
+         int doubleCornerWidth = this.cornerPatchSize().width() * 2;
+ 
+@@ -136,7 +135,7 @@ public class NinePatchTexture {
+         }
+     }
+ 
+-    protected void drawRepeated(OwoUIGraphics context, RenderPipeline pipeline, int x, int y, int width, int height, Color color) {
++    protected void drawRepeated(OwoUIGraphics context, GuiPipeline pipeline, int x, int y, int width, int height, Color color) {
+         int doubleCornerHeight = this.cornerPatchSize().height() * 2;
+         int doubleCornerWidth = this.cornerPatchSize().width() * 2;
+ 
+@@ -205,18 +204,18 @@ public class NinePatchTexture {
+     }
+ 
+     public static void draw(Identifier texture, OwoUIGraphics context, int x, int y, int width, int height) {
+-        draw(texture, context, RenderPipelines.GUI_TEXTURED, x, y, width, height);
++        draw(texture, context, GuiPipeline.TEXTURED, x, y, width, height);
+     }
+ 
+     public static void draw(Identifier texture, OwoUIGraphics context, int x, int y, int width, int height, Color color) {
+-        draw(texture, context, RenderPipelines.GUI_TEXTURED, x, y, width, height, color);
++        draw(texture, context, GuiPipeline.TEXTURED, x, y, width, height, color);
+     }
+ 
+-    public static void draw(Identifier texture, OwoUIGraphics context, RenderPipeline pipeline, int x, int y, int width, int height) {
++    public static void draw(Identifier texture, OwoUIGraphics context, GuiPipeline pipeline, int x, int y, int width, int height) {
+         ifPresent(texture, ninePatchTexture -> ninePatchTexture.draw(context, pipeline, x, y, width, height));
+     }
+ 
+-    public static void draw(Identifier texture, OwoUIGraphics context, RenderPipeline pipeline, int x, int y, int width, int height, Color color) {
++    public static void draw(Identifier texture, OwoUIGraphics context, GuiPipeline pipeline, int x, int y, int width, int height, Color color) {
+         ifPresent(texture, ninePatchTexture -> ninePatchTexture.draw(context, pipeline, x, y, width, height, color));
+     }
+ 
+diff --git a/src/main/java/io/wispforest/owo/ui/util/UISounds.java b/src/main/java/io/wispforest/owo/ui/util/UISounds.java
+index 55f8fea..2e9956d 100644
+--- a/src/main/java/io/wispforest/owo/ui/util/UISounds.java
++++ b/src/main/java/io/wispforest/owo/ui/util/UISounds.java
+@@ -4,6 +4,7 @@ import io.wispforest.owo.Owo;
+ import net.fabricmc.api.EnvType;
+ import net.fabricmc.api.Environment;
+ import net.minecraft.client.Minecraft;
++import net.minecraft.core.Holder;
+ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+ import net.minecraft.sounds.SoundEvent;
+ import net.minecraft.sounds.SoundEvents;
+@@ -16,7 +17,7 @@ public final class UISounds {
+ 
+     @Environment(EnvType.CLIENT)
+     public static void play(SoundEvent event) {
+-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, 1));
++        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(Holder.direct(event)));
+     }
+ 
+     @Environment(EnvType.CLIENT)
+diff --git a/src/main/resources/architectury.common.json b/src/main/resources/architectury.common.json
+index fca9f1b..02c2e61 100644
+--- a/src/main/resources/architectury.common.json
++++ b/src/main/resources/architectury.common.json
+@@ -14,19 +14,19 @@
+       "io/wispforest/endec/util/EndecBuffer"
+     ],
+     "net/minecraft/class_339": [
+-      "io/wispforest/owo/ui/inject/ComponentStub"
++      "io/wispforest/owo/ui/inject/UIComponentStub"
+     ],
+     "net/minecraft/class_342": [
+-      "io/wispforest/owo/ui/inject/GreedyInputComponent"
++      "io/wispforest/owo/ui/inject/GreedyInputUIComponent"
+     ],
+     "net/minecraft/class_1703": [
+-      "io/wispforest/owo/client/screens/OwoScreenHandler"
++      "io/wispforest/owo/client/screens/OwoAbstractContainerMenu"
+     ],
+     "net/minecraft/class_332": [
+       "io/wispforest/owo/ui/util/MatrixStackTransformer"
+     ],
+     "net/minecraft/class_9331\u0024class_9332": [
+-      "io/wispforest/owo/serialization/OwoComponentTypeBuilder<TT;>"
++      "io/wispforest/owo/serialization/OwoDataComponentTypeBuilder<TT;>"
+     ],
+     "net/minecraft/class_1792\u0024class_1793": [
+       "io/wispforest/owo/itemgroup/OwoItemSettingsExtension"
+diff --git a/src/main/resources/owo.accesswidener b/src/main/resources/owo.accesswidener
+index 3f5552d..0c5252e 100644
+--- a/src/main/resources/owo.accesswidener
++++ b/src/main/resources/owo.accesswidener
+@@ -15,12 +15,8 @@ accessible class net/minecraft/client/gui/render/GuiRenderer$Draw
+ 
+ accessible class net/minecraft/client/gui/components/toasts/ToastManager$ToastInstance
+ 
+-accessible class net/minecraft/resources/RegistryOps$HolderLookupAdapter
+ accessible method net/minecraft/client/gui/components/MultiLineEditBox <init> (Lnet/minecraft/client/gui/Font;IIIILnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/Component;IZIZZ)V
+ 
+-extendable method net/minecraft/client/gui/screens/inventory/AbstractContainerScreen extractSlotHighlightBack (Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+-extendable method net/minecraft/client/gui/screens/inventory/AbstractContainerScreen extractSlotHighlightFront (Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+-extendable method net/minecraft/client/gui/screens/inventory/AbstractContainerScreen extractFloatingItem (Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V
+ 
+ accessible class net/minecraft/core/component/DataComponentMap$Builder$SimpleMap
+ 
+@@ -29,3 +25,8 @@ accessible field net/minecraft/server/packs/resources/FallbackResourceManager$Pa
+ 
+ accessible field net/minecraft/client/gui/render/pip/PictureInPictureRenderer textureView Lcom/mojang/renderpearl/api/textures/GpuTextureView;
+ accessible field net/minecraft/client/gui/render/pip/PictureInPictureRenderer depthTextureView Lcom/mojang/renderpearl/api/textures/GpuTextureView;
++
++accessible field net/minecraft/client/gui/GuiGraphicsExtractor guiRenderState Lnet/minecraft/client/renderer/state/gui/GuiRenderState;
++accessible field net/minecraft/client/gui/GuiGraphicsExtractor scissorStack Lnet/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack;
++
++extendable method net/minecraft/client/gui/GuiGraphicsExtractor setTooltipForNextFrameInternal (Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;ZI)V
+diff --git a/src/main/resources/owo.mixins.json b/src/main/resources/owo.mixins.json
+index 7b6d49f..22d6a78 100644
+--- a/src/main/resources/owo.mixins.json
++++ b/src/main/resources/owo.mixins.json
+@@ -32,7 +32,6 @@
+     "itemgroup.ItemSettingsMixin",
+     "registry.MappedRegistryMixin",
+     "registry.ReferenceAccessor",
+-    "serialization.CachedRegistryInfoGetterAccessor",
+     "serialization.CompoundTagMixin",
+     "serialization.DataComponentTypeBuilderMixin",
+     "serialization.DataResultMixin",
+@@ -54,6 +53,7 @@
+     "ui.CommandEncoderAccessor",
+     "ui.SlotAccessor",
+     "ui.SlotMixin",
++    "ui.SlotWidgetMixin",
+     "ui.access.BlockEntityAccessor"
+   ],
+   "client": [
+@@ -72,9 +72,10 @@
+     "braid.ToastManagerMixin",
+     "braid.WindowMixin",
+     "itemgroup.CreativeModeInventoryScreenAccessor",
++    "itemgroup.CreativeModeTabAdapterMixin",
+     "itemgroup.CreativeModeInventoryScreenMixin",
+     "itemgroup.EffectsInInventoryMixin",
+-    "itemgroup.MixinCreativeModeInventoryScreenMixin",
++    "itemgroup.ItemTabButtonMixin",
+     "shader.GlProgramMixin",
+     "shader.GlProgramAccessor",
+     "text.ClientLanguageMixin",
