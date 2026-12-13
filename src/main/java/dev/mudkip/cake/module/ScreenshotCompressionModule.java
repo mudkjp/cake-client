@@ -9,6 +9,8 @@ import dev.mudkip.cake.module.setting.BooleanSetting;
 import dev.mudkip.cake.module.setting.EnumSetting;
 import dev.mudkip.cake.module.setting.IntSetting;
 import dev.mudkip.cake.module.setting.StringSetting;
+import dev.mudkip.cake.profile.FrameTimings;
+import dev.mudkip.cake.profile.FrameTimings.Phase;
 import dev.mudkip.compresso.core.v1.CompressionMode;
 import dev.mudkip.compresso.core.v1.CompressionOptions;
 import dev.mudkip.compresso.core.v1.ImageFormat;
@@ -109,10 +111,14 @@ public final class ScreenshotCompressionModule extends ClientModule {
 
         try {
             Runnable readback = () -> {
+                FrameTimings.mark(Phase.SCREENSHOT_START);
+
                 try {
                     save.accept(ScreenshotCompressionModule.readImage(buffer, width, height));
                 } catch (Throwable throwable) {
                     ScreenshotCompressionModule.failed(callback, throwable);
+                } finally {
+                    FrameTimings.mark(Phase.SCREENSHOT_DONE);
                 }
             };
 

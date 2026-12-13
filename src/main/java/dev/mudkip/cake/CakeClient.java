@@ -8,6 +8,9 @@ import dev.mudkip.cake.module.HudModule;
 import dev.mudkip.cake.module.ModuleConfig;
 import dev.mudkip.cake.module.ModuleContext;
 import dev.mudkip.cake.module.ModuleManager;
+import dev.mudkip.cake.profile.FrameTimings;
+import dev.mudkip.cake.profile.FrameTimings.Phase;
+import dev.mudkip.cake.profile.PerformanceProfiler;
 import dev.mudkip.cake.server.ServerMappings;
 import dev.mudkip.cake.server.ServerSession;
 import dev.mudkip.cake.server.bedwars.BedwarsPractice;
@@ -32,6 +35,7 @@ public final class CakeClient implements ClientModInitializer {
     private final ServerSession serverSession;
     private final BedwarsPractice bedwarsPractice;
     private final ModuleManager modules;
+    private final PerformanceProfiler profiler;
     private final KeybindController keybinds;
     //? if !modrinth {
     private final BadgeService badge;
@@ -49,7 +53,8 @@ public final class CakeClient implements ClientModInitializer {
                 new ModuleContext(this.client, this.serverSession, serverMappings, this.bedwarsPractice),
                 config
         );
-        this.keybinds = new KeybindController(this.client, this.modules);
+        this.profiler = new PerformanceProfiler(this.client, this.modules);
+        this.keybinds = new KeybindController(this.client, this.modules, this.profiler);
         ((MinecraftClientAccess) this.client).cake$setModuleManager(this.modules);
         //? if !modrinth {
         this.badge = new BadgeService(this.client, this.serverSession);
@@ -74,6 +79,7 @@ public final class CakeClient implements ClientModInitializer {
         }
 
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> this.profiler.shutdown());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> this.modules.shutdown());
         //? if !modrinth {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> this.badge.shutdown());
@@ -96,8 +102,14 @@ public final class CakeClient implements ClientModInitializer {
             return;
         }
 
+        FrameTimings.mark(Phase.CAKE_START);
         var font = this.client.font;
         var y = CakeClient.HUD_MARGIN;
+
+        if (this.profiler.isRecording()) {
+            graphics.text(font, this.profiler.getStatus(), CakeClient.HUD_MARGIN, y, 0xFFFF6868, true);
+            y += font.lineHeight;
+        }
 
         for (var module : this.modules.getModules()) {
             if (!(module instanceof HudModule hudModule) || !hudModule.isEnabled()) {
@@ -109,9 +121,12 @@ public final class CakeClient implements ClientModInitializer {
                 y += font.lineHeight;
             }
         }
+
+        FrameTimings.mark(Phase.CAKE_HUD_DONE);
     }
 
     private void tick(Minecraft client) {
+        FrameTimings.mark(Phase.CAKE_START);
         HudTextCache.clear();
 
         if (this.warmBlockCachePending && client.level != null) {
@@ -128,8 +143,10 @@ public final class CakeClient implements ClientModInitializer {
         //?}
         this.modules.refreshAvailability();
         this.bedwarsPractice.tick();
+        this.profiler.tick();
         this.keybinds.tick();
         this.modules.tick();
         this.modules.saveIfDirty();
+        FrameTimings.mark(Phase.CAKE_TICK_DONE);
     }
 }

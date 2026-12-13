@@ -6,6 +6,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.mudkip.cake.MinecraftClientAccess;
 import dev.mudkip.cake.ScoreboardAccess;
 import dev.mudkip.cake.module.CleanScoreboardModule;
+import dev.mudkip.cake.profile.FrameTimings;
+import dev.mudkip.cake.profile.FrameTimings.Phase;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -82,12 +84,18 @@ public abstract class CleanScoreboardMixin {
 
     @Inject(method = "displayScoreboardSidebar", at = @At("HEAD"))
     private void cake$beginSidebar(CallbackInfo callback) {
+        FrameTimings.mark(Phase.SIDEBAR_START);
         this.cake$hideScores = ((MinecraftClientAccess) Minecraft.getInstance()).cake$getActiveModule(CleanScoreboardModule.class) != null;
         this.cake$textIndex = 0;
 
         if (this.cake$sidebar == null) {
             this.cake$sidebar = new Component[1 + 15 * 2];
         }
+    }
+
+    @Inject(method = "displayScoreboardSidebar", at = @At("RETURN"))
+    private void cake$endSidebar(CallbackInfo callback) {
+        FrameTimings.mark(Phase.SIDEBAR_DONE);
     }
 
     @WrapOperation(

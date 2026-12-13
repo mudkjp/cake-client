@@ -3,6 +3,7 @@ package dev.mudkip.cake.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.mudkip.cake.profile.FrameTimings;
 import dev.mudkip.cake.ui.HudTextCache;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -26,6 +27,7 @@ public abstract class GuiTextRenderStateMixin {
 
         if (cacheable) {
             var cached = HudTextCache.get(font, text, x, y, color, shadow);
+            FrameTimings.recordHudText(cached != null);
 
             if (cached != null) {
                 return cached;

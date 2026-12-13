@@ -3,6 +3,7 @@ package dev.mudkip.cake;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.mudkip.cake.module.ModuleManager;
 import dev.mudkip.cake.module.ReplayBufferModule;
+import dev.mudkip.cake.profile.PerformanceProfiler;
 import dev.mudkip.cake.ui.ModMenuScreen;
 import dev.mudkip.cake.ui.ModuleDetailsScreen;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -10,6 +11,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,14 +32,18 @@ public final class KeybindController {
 
     private final Minecraft client;
     private final ModuleManager modules;
+    private final PerformanceProfiler profiler;
     private final KeyMapping openMenuKey;
     private final KeyMapping saveClipKey;
+    private final KeyMapping profileKey;
     private final Map<String, InputConstants.Key> legacyKeybinds;
     private boolean legacyKeybindsMigrated;
+    private boolean profileKeyHeld;
 
-    public KeybindController(Minecraft client, ModuleManager modules) {
+    public KeybindController(Minecraft client, ModuleManager modules, PerformanceProfiler profiler) {
         this.client = client;
         this.modules = modules;
+        this.profiler = profiler;
         this.legacyKeybinds = new HashMap<>();
         this.openMenuKey = new KeyMapping(
                 "key.cake.open_menu",
@@ -51,6 +57,12 @@ public final class KeybindController {
                 InputConstants.KEY_F9,
                 KeybindController.CATEGORY
         );
+        this.profileKey = new KeyMapping(
+                "key.cake.profile",
+                InputConstants.Type.KEYBOARD,
+                InputConstants.KEY_F8,
+                KeybindController.CATEGORY
+        );
         this.readLegacyKeybinds();
     }
 
@@ -61,6 +73,7 @@ public final class KeybindController {
     public void register() {
         KeyMappingHelper.registerKeyMapping(this.openMenuKey);
         KeyMappingHelper.registerKeyMapping(this.saveClipKey);
+        KeyMappingHelper.registerKeyMapping(this.profileKey);
 
         for (var module : this.modules.getModules()) {
             KeyMappingHelper.registerKeyMapping(module.getKeyMapping());
@@ -68,7 +81,14 @@ public final class KeybindController {
     }
 
     public void tick() {
-        this.migrateLegacyKeybinds();
+        if (!this.legacyKeybindsMigrated) {
+            this.migrateLegacyKeybinds();
+            this.resolveProfileKey();
+        }
+
+        var toggleProfile = this.profileKey.consumeClick() && !this.profileKeyHeld;
+        this.profileKeyHeld = this.profileKey.isDown();
+        KeybindController.drainKey(this.profileKey);
 
         if (this.client.level == null) {
             KeybindController.drainKey(this.openMenuKey);
@@ -89,6 +109,14 @@ public final class KeybindController {
         }
 
         KeybindController.drainKey(this.openMenuKey);
+
+        if (toggleProfile && this.canToggleFromScreen()) {
+            if (this.hasProfileConflict()) {
+                this.client.showDebugChat(Component.translatable("cake.profile.conflict"));
+            } else {
+                this.profiler.toggle();
+            }
+        }
 
         for (var module : this.modules.getModules()) {
             var keyMapping = module.getKeyMapping();
@@ -112,6 +140,38 @@ public final class KeybindController {
                 module.saveClip();
             }
         }
+    }
+
+    private void resolveProfileKey() {
+        if (!this.profileKey.isDefault() || !this.hasProfileConflict()) {
+            return;
+        }
+
+        for (var key : new int[] {InputConstants.KEY_F7, InputConstants.KEY_F10, InputConstants.KEY_F12, InputConstants.KEY_INSERT}) {
+            this.profileKey.setKey(InputConstants.Type.KEYBOARD.getOrCreate(key));
+
+            if (!this.hasProfileConflict()) {
+                break;
+            }
+        }
+
+        if (this.hasProfileConflict()) {
+            this.profileKey.setKey(InputConstants.UNKNOWN);
+        }
+
+        KeyMapping.resetMapping();
+        this.client.options.save();
+        LOGGER.info("Performance profiler key set to {}", this.profileKey.saveString());
+    }
+
+    private boolean hasProfileConflict() {
+        for (var mapping : this.client.options.keyMappings) {
+            if (mapping != this.profileKey && mapping.same(this.profileKey)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private boolean canToggleFromScreen() {
@@ -158,10 +218,6 @@ public final class KeybindController {
     }
 
     private void migrateLegacyKeybinds() {
-        if (this.legacyKeybindsMigrated) {
-            return;
-        }
-
         this.legacyKeybindsMigrated = true;
 
         if (this.legacyKeybinds.isEmpty()) {
