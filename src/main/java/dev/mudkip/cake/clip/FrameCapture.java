@@ -2,256 +2,205 @@ package dev.mudkip.cake.clip;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import org.slf4j.Logger;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+//? if >=26.4 {
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.resources.Identifier;
+//?} else {
+import net.minecraft.client.renderer.RenderPipelines;
+import java.util.Optional;
+//?}
+import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.util.Set;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.ArrayDeque;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
-public final class FrameCapture {
-    private static final Logger LOGGER = LoggerFactory.getLogger(FrameCapture.class);
-    private static final int MAX_BUFFERS = 4;
-    private static final int MAX_FRAMES = 4;
+final class FrameCapture implements AutoCloseable {
+    //? if >=26.4 {
+    private static final RenderPipeline NV12 = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+            .withLocation(Identifier.fromNamespaceAndPath("cake", "pipeline/replay"))
+            .withVertexShader("core/screentriangle")
+            .withFragmentShader(Identifier.fromNamespaceAndPath("cake", "core/replay"))
+            .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(ColorTargetState.DEFAULT).build();
+    //?}
+    private final Thread consumer;
+    private final GpuTexture texture;
+    private final GpuTextureView view;
+    private final ArrayDeque<GpuBuffer> free;
+    private final ConcurrentLinkedQueue<Frame> returned;
+    private final AtomicReference<Frame> pending;
+    private final boolean packed;
+    private final long interval;
+    private long next;
+    private long period;
+    private long window;
+    private int submitted;
+    private int replaced;
+    private boolean closed;
+    private volatile @Nullable Throwable failure;
 
-    private final GpuDevice device;
-    private final RenderTarget target;
-    private final int width;
-    private final int height;
-    private final int outputWidth;
-    private final int outputHeight;
-    private final int frameSize;
-    private final long intervalNanos;
-    private final ArrayBlockingQueue<CapturedFrame> frames;
-    private final ArrayBlockingQueue<GpuBuffer> freeBuffers;
-    private final ArrayBlockingQueue<ByteBuffer> freeFrames;
-    private final Set<GpuBuffer> allBuffers;
-    private final Set<GpuBuffer> inFlight;
-    private final AtomicBoolean closed;
-    private long nextCaptureNanos;
-    private volatile long lastRenderNanos;
-    private volatile long lastCopiedNanos;
-
-    public FrameCapture(RenderTarget target, ClipResolution resolution, ClipFps fps) {
-        this.device = RenderSystem.getDevice();
-        this.target = target;
-        this.width = target.width;
-        this.height = target.height;
-        var limitedHeight = resolution.limit(this.height);
-        this.outputHeight = Math.max(2, limitedHeight + (limitedHeight & 1));
-        this.outputWidth = FrameCapture.evenWidth(this.width, this.height, this.outputHeight);
-        this.frameSize = Math.multiplyExact(this.width, this.height) * 4;
-        this.intervalNanos = 1_000_000_000L / fps.getValue();
-        this.lastRenderNanos = System.nanoTime();
-        this.lastCopiedNanos = this.lastRenderNanos;
-        this.frames = new ArrayBlockingQueue<>(FrameCapture.MAX_FRAMES);
-        this.freeBuffers = new ArrayBlockingQueue<>(FrameCapture.MAX_BUFFERS);
-        this.freeFrames = new ArrayBlockingQueue<>(FrameCapture.MAX_FRAMES);
-        this.allBuffers = ConcurrentHashMap.newKeySet();
-        this.inFlight = ConcurrentHashMap.newKeySet();
-        this.closed = new AtomicBoolean();
+    FrameCapture(int width, int height, int fps, Thread consumer) {
+        this.consumer = consumer;
+        this.interval = 1_000_000_000L / fps;
+        this.period = this.interval;
+        this.pending = new AtomicReference<>();
+        this.returned = new ConcurrentLinkedQueue<>();
+        this.free = new ArrayDeque<>();
+        var device = RenderSystem.getDevice();
+        var useShader = false;
+        //? if >=26.4 {
+        try {
+            useShader = RenderSystem.getCompiledPipelineNullable(NV12, RenderPassLayouts.COLOR_ONLY.subpass(0)) != null;
+        } catch (RuntimeException error) {
+            LoggerFactory.getLogger(FrameCapture.class).warn("Using scaled RGBA replay capture", error);
+        }
+        //?}
+        this.packed = useShader;
+        var columns = this.packed ? width / 4 : width;
+        var rows = this.packed ? height * 3 / 2 : height;
+        var usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_SRC;
+        this.texture = device.createTexture("Cake replay", usage, GpuFormat.RGBA8_UNORM, columns, rows, 1, 1);
+        this.view = device.createTextureView(this.texture);
 
         try {
-            for (var index = 0; index < FrameCapture.MAX_BUFFERS; index++) {
-                var buffer = this.device.createBuffer(
-                        () -> "Cake clip frame",
-                        GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST,
-                        this.frameSize
-                );
-                this.freeBuffers.add(buffer);
-                this.allBuffers.add(buffer);
+            for (var index = 0; index < 3; index++) {
+                this.free.add(device.createBuffer(() -> "Cake readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, columns * rows * 4L + 64L));
             }
-
-            for (var index = 0; index < FrameCapture.MAX_FRAMES; index++) {
-                this.freeFrames.add(ByteBuffer.allocateDirect(this.frameSize).order(ByteOrder.nativeOrder()));
-            }
-        } catch (Throwable throwable) {
+        } catch (Throwable error) {
             this.close();
-            throw throwable;
+            throw error;
         }
     }
 
-    public int getWidth() {
-        return this.width;
-    }
-
-    public int getHeight() {
-        return this.height;
-    }
-
-    public int getOutputWidth() {
-        return this.outputWidth;
-    }
-
-    public int getOutputHeight() {
-        return this.outputHeight;
-    }
-
-    public int getFrameSize() {
-        return this.frameSize;
-    }
-
-    public long getLastRenderNanos() {
-        return this.lastRenderNanos;
-    }
-
-    public long getLastCopiedNanos() {
-        return this.lastCopiedNanos;
-    }
-
-    public int getInFlightCount() {
-        return this.inFlight.size();
-    }
-
-    public int getQueuedFrames() {
-        return this.frames.size();
-    }
-
-    public int getFreeFrameCount() {
-        return this.freeFrames.size();
-    }
-
-    public int getFreeBuffers() {
-        return this.freeBuffers.size();
-    }
-
-    public ArrayBlockingQueue<CapturedFrame> getFrames() {
-        return this.frames;
-    }
-
-    public ArrayBlockingQueue<ByteBuffer> getFreeFrames() {
-        return this.freeFrames;
-    }
-
-    public void onRenderEnd() {
-        var now = System.nanoTime();
-        this.lastRenderNanos = now;
-
-        if (this.closed.get() || this.target.width != this.width || this.target.height != this.height) {
+    void capture(RenderTarget target, boolean adaptive) {
+        if (this.closed || this.failure != null) {
             return;
         }
-
-        if (this.nextCaptureNanos == 0L) {
-            this.nextCaptureNanos = now;
-        }
-
-        if (now < this.nextCaptureNanos - this.intervalNanos / 4L) {
-            return;
-        }
-
-        var buffer = this.freeBuffers.poll();
-        var frame = this.freeFrames.poll();
-
-        if (buffer == null || frame == null) {
-            if (buffer != null) {
-                this.freeBuffers.add(buffer);
-            }
-
-            if (frame != null) {
-                this.freeFrames.add(frame);
-            }
-
-            return;
-        }
-
-        var texture = this.target.getColorTexture();
-
-        if (texture == null) {
-            this.freeBuffers.add(buffer);
-            this.freeFrames.add(frame);
-            return;
-        }
-
-        this.nextCaptureNanos += this.intervalNanos;
-
-        if (this.nextCaptureNanos < now) {
-            this.nextCaptureNanos = now + this.intervalNanos;
-        }
-
-        this.inFlight.add(buffer);
 
         try {
-            //? if >=26.4 {
-            this.device.createCommandEncoder().copyTextureToBuffer(texture, buffer, 0L, 0);
-            RenderSystem.queueFencedTask(() -> this.onCopied(buffer, frame, now));
-            //?} else {
-            this.device.createCommandEncoder().copyTextureToBuffer(
-                    texture,
-                    buffer,
-                    0L,
-                    () -> this.onCopied(buffer, frame, now),
-                    0
-            );
-            //?}
-        } catch (Throwable throwable) {
-            this.inFlight.remove(buffer);
-            this.freeBuffers.add(buffer);
-            this.freeFrames.add(frame);
-            LOGGER.debug("Could not schedule clip frame capture", throwable);
-        }
-    }
+            this.recycle();
+            var now = System.nanoTime();
 
-    public void close() {
-        if (!this.closed.compareAndSet(false, true)) {
-            return;
-        }
+            if (now - this.window >= 1_000_000_000L) {
+                if (adaptive && this.submitted > 5 && this.replaced * 5 > this.submitted) {
+                    this.period = Math.min(66_666_667L, this.period * 5 / 4);
+                } else if (!adaptive || this.replaced == 0) {
+                    this.period = adaptive ? Math.max(this.interval, this.period * 9 / 10) : this.interval;
+                }
 
-        for (var buffer : this.allBuffers) {
-            try {
-                buffer.close();
-            } catch (Throwable throwable) {
-                LOGGER.debug("Could not close a clip capture buffer", throwable);
+                this.window = now;
+                this.submitted = 0;
+                this.replaced = 0;
             }
-        }
 
-        this.allBuffers.clear();
-        this.inFlight.clear();
-        this.freeBuffers.clear();
-        this.freeFrames.clear();
-        this.frames.clear();
+            if (now + this.period / 8 < this.next || this.free.isEmpty() || target.getColorTextureView() == null) {
+                return;
+            }
+
+            this.next = this.next == 0L || now - this.next >= this.period ? now + this.period : this.next + this.period;
+            var encoder = RenderSystem.getDevice().createCommandEncoder();
+            var buffer = this.free.getFirst();
+            //? if >=26.4 {
+            try (var pass = encoder.createRenderPass(() -> "Cake replay", RenderPassLayouts.COLOR_ONLY, this.view)) {
+                RenderSystem.bindDefaultUniforms(pass);
+                pass.setPipeline(RenderSystem.getCompiledPipeline(this.packed ? NV12 : RenderPipelines.TRACY_BLIT, pass.activeSubpass()));
+                pass.setUniform("InSampler", target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+                pass.draw(3, 1, 0, 0);
+            }
+
+            encoder.copyTextureToBuffer(this.texture, buffer, 0L, 0);
+            RenderSystem.queueFencedTask(() -> this.complete(buffer, now));
+            //?} else {
+            try (var pass = encoder.createRenderPass(() -> "Cake replay", this.view, Optional.empty())) {
+                RenderSystem.bindDefaultUniforms(pass);
+                pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT));
+                pass.setUniform("InSampler", target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+                pass.draw(3, 1, 0, 0);
+            }
+
+            encoder.copyTextureToBuffer(this.texture, buffer, 0L, () -> this.complete(buffer, now), 0);
+            //?}
+            this.free.removeFirst();
+            this.submitted++;
+        } catch (Throwable error) {
+            this.failure = error;
+        }
     }
 
-    private void onCopied(GpuBuffer buffer, ByteBuffer frame, long captureNanos) {
-        this.inFlight.remove(buffer);
+    @Nullable Frame poll() {
+        if (this.failure != null) {
+            throw new IllegalStateException("GPU capture failed", this.failure);
+        }
 
-        if (this.closed.get()) {
+        return this.pending.getAndSet(null);
+    }
+
+    void release(Frame frame) {
+        this.returned.add(frame);
+    }
+
+    @Override
+    public void close() {
+        this.closed = true;
+        var frame = this.pending.getAndSet(null);
+
+        if (frame != null) {
+            this.release(frame);
+        }
+
+        this.recycle();
+        this.free.forEach(GpuBuffer::close);
+        this.free.clear();
+        this.view.close();
+        this.texture.close();
+    }
+
+    private void complete(GpuBuffer buffer, long timestamp) {
+        if (this.closed) {
+            buffer.close();
             return;
         }
 
-        this.lastCopiedNanos = System.nanoTime();
+        try {
+            var frame = new Frame(buffer, buffer.map(true, false), timestamp, this.packed);
+            var stale = this.pending.getAndSet(frame);
 
-        try (var view = buffer.map(true, false)) {
-            frame.clear();
-            frame.put(view.data());
-            frame.flip();
-        } catch (Throwable throwable) {
-            this.freeBuffers.add(buffer);
-            this.freeFrames.add(frame);
-            LOGGER.debug("Could not read clip frame", throwable);
-            return;
-        }
+            if (stale != null) {
+                this.release(stale);
+                this.replaced++;
+            }
 
-        this.freeBuffers.add(buffer);
-
-        if (!this.frames.offer(new CapturedFrame(captureNanos, frame))) {
-            this.freeFrames.add(frame);
+            LockSupport.unpark(this.consumer);
+        } catch (Throwable error) {
+            this.free.add(buffer);
+            this.failure = error;
         }
     }
 
-    private static int evenWidth(int width, int height, int outputHeight) {
-        if (outputHeight >= height) {
-            return width + (width & 1);
-        }
+    private void recycle() {
+        Frame frame;
 
-        var scaled = (int) Math.round(width * (double) outputHeight / height);
-        return Math.max(2, scaled + (scaled & 1));
+        while ((frame = this.returned.poll()) != null) {
+            frame.view.close();
+            this.free.add(frame.buffer);
+        }
     }
 
-    public record CapturedFrame(long captureNanos, ByteBuffer data) {
+    record Frame(GpuBuffer buffer, GpuBufferSlice.MappedView view, long timestamp, boolean packed) {
     }
 }

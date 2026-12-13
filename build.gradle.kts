@@ -4,6 +4,8 @@ import org.gradle.jvm.tasks.Jar
 import org.gradle.language.jvm.tasks.ProcessResources
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.HexFormat
 
 plugins {
     id("dev.architectury.loom") version "1.17.495"
@@ -84,6 +86,10 @@ repositories {
 
 val modConfiguration = if (obfuscated) "modImplementation" else "implementation"
 val embeddedLibraries = configurations.create("embeddedLibraries")
+val replayNatives = configurations.create("replayNatives") { isTransitive = false }
+val replayPlatforms = listOf("linux-x86_64", "linux-arm64", "windows-x86_64", "macosx-x86_64", "macosx-arm64")
+val javaCpp = "org.bytedeco:javacpp:1.5.12"
+val ffmpeg = "org.bytedeco:ffmpeg:7.1.1-1.5.12"
 
 dependencies {
     minecraft("com.mojang:minecraft:${stonecutter.current.version}")
@@ -107,7 +113,32 @@ dependencies {
     embeddedLibraries("dev.mudkip:compresso-core:1.1.0")
     embeddedLibraries("com.github.usefulness:webp-imageio:0.11.0")
 
+    for (binding in listOf(javaCpp, ffmpeg)) {
+        implementation(binding)
+        embeddedLibraries(binding) { isTransitive = false }
+    }
+
+    for (platform in replayPlatforms) {
+        replayNatives("$javaCpp:$platform")
+        replayNatives("$ffmpeg:$platform-gpl")
+    }
+
     compileOnly("org.jspecify:jspecify:1.0.0")
+}
+
+val replayManifest = tasks.register("replayManifest") {
+    val manifest = layout.buildDirectory.file("generated/replay/cake-replay.properties")
+    inputs.files(replayNatives)
+    outputs.file(manifest)
+    doLast {
+        val entries = replayNatives.files.sortedBy { it.name }.map { artifact ->
+            val dependency = if (artifact.name.startsWith("ffmpeg-")) ffmpeg else javaCpp
+            val (_, name, version) = dependency.split(':')
+            val hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(artifact.readBytes()))
+            "$name/$version/${artifact.name}=$hash"
+        }
+        manifest.get().asFile.writeText(entries.joinToString("\n"))
+    }
 }
 
 loom {
@@ -132,6 +163,7 @@ java {
 }
 
 tasks.processResources {
+    from(replayManifest)
     val properties = mapOf(
         "version" to project.version,
         "loader_version" to fabricLoaderVersion,
@@ -165,7 +197,7 @@ tasks.jar {
     from(provider {
         embeddedLibraries.map { zipTree(it) }
     }) {
-        exclude("META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")
+        exclude("META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA", "module-info.class", "META-INF/versions/*/module-info.class")
         rename("LICENSE", "LICENSE_webp-imageio")
         rename("NOTICE", "NOTICE_webp-imageio")
     }

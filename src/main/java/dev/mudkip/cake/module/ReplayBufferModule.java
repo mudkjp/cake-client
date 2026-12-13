@@ -1,6 +1,9 @@
 package dev.mudkip.cake.module;
 
-import dev.mudkip.cake.clip.ClipAudioTap;
+import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.mudkip.cake.KeybindController;
+import dev.mudkip.cake.clip.ClipAudioSource;
 import dev.mudkip.cake.clip.ClipCodec;
 import dev.mudkip.cake.clip.ClipEncoderPreference;
 import dev.mudkip.cake.clip.ClipFps;
@@ -9,102 +12,86 @@ import dev.mudkip.cake.clip.ClipResolution;
 import dev.mudkip.cake.module.setting.BooleanSetting;
 import dev.mudkip.cake.module.setting.EnumSetting;
 import dev.mudkip.cake.module.setting.IntSetting;
-import dev.mudkip.cake.module.setting.StringSetting;
+import net.minecraft.client.KeyMapping;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
 
 public final class ReplayBufferModule extends ClientModule {
-    private final IntSetting duration;
+    private final List<Preset> presets;
     private final EnumSetting<ClipCodec> codec;
     private final EnumSetting<ClipFps> fps;
     private final EnumSetting<ClipResolution> resolution;
     private final IntSetting quality;
     private final EnumSetting<ClipEncoderPreference> encoder;
-    private final BooleanSetting audio;
-    private final StringSetting ffmpegPath;
-    private final ClipAudioTap audioTap;
+    private final EnumSetting<ClipAudioSource> audio;
+    private final BooleanSetting microphone;
+    private final BooleanSetting adaptive;
+    private final IntSetting memory;
     private final ClipRecorder recorder;
 
     public ReplayBufferModule(ModuleContext context) {
         super(ModuleDefinition.of("replaybuffer", ModuleCategory.MISC), context);
-        this.duration = this.intSetting("duration", 5, 180, 30, "s");
-        this.codec = this.enumSetting("codec", ClipCodec.class, ClipCodec::getDisplayName, ClipCodec.HEVC);
+        this.presets = List.of(this.preset("", 30), this.preset("_2", 15), this.preset("_3", 60), this.preset("_4", 180));
+        this.audio = this.enumSetting("audio", ClipAudioSource.class, ClipAudioSource::getDisplayName, ClipAudioSource.MINECRAFT);
+        this.microphone = this.booleanSetting("microphone", false);
+        this.codec = this.enumSetting("codec", ClipCodec.class, ClipCodec::getDisplayName, ClipCodec.AUTO);
+        this.encoder = this.enumSetting("encoder", ClipEncoderPreference.class, ClipEncoderPreference::getDisplayName, ClipEncoderPreference.AUTO);
         this.fps = this.enumSetting("fps", ClipFps.class, ClipFps::getDisplayName, ClipFps.FPS60);
-        this.resolution = this.enumSetting(
-                "resolution",
-                ClipResolution.class,
-                ClipResolution::getDisplayName,
-                ClipResolution.P1080
-        );
+        this.resolution = this.enumSetting("resolution", ClipResolution.class, ClipResolution::getDisplayName, ClipResolution.P1080);
         this.quality = this.intSetting("quality", 18, 30, 24, "");
-        this.encoder = this.enumSetting(
-                "encoder",
-                ClipEncoderPreference.class,
-                ClipEncoderPreference::getDisplayName,
-                ClipEncoderPreference.AUTO
-        );
-        this.audio = this.booleanSetting("audio", true);
-        this.ffmpegPath = this.stringSetting("ffmpeg_path", "", 512);
-        this.audioTap = new ClipAudioTap(this);
-        this.recorder = new ClipRecorder(context.client(), this, this.audioTap);
+        this.adaptive = this.booleanSetting("adaptive", true);
+        this.memory = this.intSetting("memory", 64, 1024, 512, " MiB");
+        this.recorder = new ClipRecorder(context.client());
     }
 
-    public int getDuration() {
-        return this.duration.getValue();
+    public List<Preset> getPresets() {
+        return this.presets;
     }
 
-    public ClipCodec getCodec() {
-        return this.codec.getValue();
+    public ClipRecorder.@Nullable Status getStatus() {
+        return this.recorder.getStatus();
     }
 
-    public ClipFps getFps() {
-        return this.fps.getValue();
-    }
-
-    public ClipResolution getResolution() {
-        return this.resolution.getValue();
-    }
-
-    public int getQuality() {
-        return this.quality.getValue();
-    }
-
-    public ClipEncoderPreference getEncoderPreference() {
-        return this.encoder.getValue();
-    }
-
-    public boolean isAudioEnabled() {
-        return this.audio.getValue();
-    }
-
-    public String getFfmpegPath() {
-        return this.ffmpegPath.getValue();
-    }
-
-    public ClipAudioTap getAudioTap() {
-        return this.audioTap;
-    }
-
-    public void saveClip() {
-        this.recorder.saveClip();
+    public void saveClip(Preset preset) {
+        this.recorder.save(preset.duration().getValue());
     }
 
     @Override
-    protected void onEnable() {
-        this.recorder.setEnabled(true);
+    protected void fromJson(JsonObject json) {
+        var settings = json.getAsJsonObject("settings");
+
+        if (settings != null && settings.has("audio") && settings.get("audio").isJsonPrimitive()
+                && settings.getAsJsonPrimitive("audio").isBoolean()) {
+            settings.addProperty("audio", settings.get("audio").getAsBoolean() ? "MINECRAFT" : "OFF");
+        }
+
+        super.fromJson(json);
     }
 
     @Override
     protected void onDisable() {
-        this.recorder.setEnabled(false);
+        this.recorder.stop();
     }
 
     @Override
     protected void onTick() {
-        this.recorder.tick();
+        var duration = 5;
+
+        for (var preset : this.presets) {
+            if (!preset.key().isUnbound()) {
+                duration = Math.max(duration, preset.duration().getValue());
+            }
+        }
+
+        var settings = new ClipRecorder.Settings(this.codec.getValue(), this.encoder.getValue(), this.resolution.getValue(),
+                this.fps.getValue().getValue(), this.quality.getValue());
+        this.recorder.tick(settings, duration, this.memory.getValue(), this.adaptive.getValue());
     }
 
     @Override
     protected void onShutdown() {
-        this.recorder.close();
+        this.recorder.stop();
     }
 
     @Override
@@ -112,7 +99,16 @@ public final class ReplayBufferModule extends ClientModule {
         super.notifyChanged();
 
         if (this.recorder != null) {
-            this.recorder.settingsChanged();
+            this.recorder.audio(this.audio.getValue(), this.microphone.getValue());
         }
+    }
+
+    private Preset preset(String suffix, int seconds) {
+        var key = new KeyMapping("key.cake.save_clip" + suffix, InputConstants.Type.KEYBOARD,
+                suffix.isEmpty() ? InputConstants.KEY_F9 : InputConstants.UNKNOWN.getValue(), KeybindController.getCategory());
+        return new Preset(key, this.intSetting("duration" + suffix, 5, 180, seconds, "s"));
+    }
+
+    public record Preset(KeyMapping key, IntSetting duration) {
     }
 }

@@ -1,8 +1,10 @@
 package dev.mudkip.cake.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.mudkip.cake.clip.ClipRecorder;
 import dev.mudkip.cake.module.ClientModule;
 import dev.mudkip.cake.module.ModuleManager;
+import dev.mudkip.cake.module.ReplayBufferModule;
 import io.wispforest.owo.ui.component.ButtonComponent;
 import io.wispforest.owo.ui.component.LabelComponent;
 import io.wispforest.owo.ui.component.UIComponents;
@@ -20,6 +22,9 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 public final class ModuleDetailsScreen extends MenuOwoScreen {
     private static final int PANEL_MAX_WIDTH = 460;
     private static final int PANEL_MAX_HEIGHT = 420;
@@ -27,15 +32,17 @@ public final class ModuleDetailsScreen extends MenuOwoScreen {
     private final ModuleManager modules;
     private final ClientModule module;
     private @Nullable ButtonComponent enabledButton;
-    private @Nullable ButtonComponent keyButton;
+    private final Map<KeyMapping, Binding> bindings;
     private @Nullable LabelComponent serverLabel;
-    private @Nullable LabelComponent conflictLabel;
-    private boolean capturingKey;
+    private @Nullable LabelComponent replayLabel;
+    private ClipRecorder.@Nullable Status replayStatus;
+    private @Nullable KeyMapping capturingKey;
 
     public ModuleDetailsScreen(ModuleManager modules, ClientModule module) {
         super(module.getName());
         this.modules = modules;
         this.module = module;
+        this.bindings = new LinkedHashMap<>();
     }
 
     @Override
@@ -89,28 +96,17 @@ public final class ModuleDetailsScreen extends MenuOwoScreen {
         panel.child(UIComponents.label(Component.translatable("cake.menu.keybind"))
                 .color(Color.ofArgb(MenuOwoScreen.MUTED_TEXT)));
 
-        this.keyButton = UIComponents.button(this.keyLabel(), button -> this.startCapture());
-        this.keyButton.renderer(MenuOwoScreen.SECONDARY_BUTTON);
-        this.keyButton.textShadow(false);
-        this.keyButton.horizontalSizing(Sizing.expand(100));
-
-        var clear = UIComponents.button(Component.translatable("cake.menu.clear"), button -> this.clearKeybind());
-        clear.renderer(MenuOwoScreen.SECONDARY_BUTTON);
-        clear.textShadow(false);
-        clear.horizontalSizing(Sizing.fixed(56));
-
-        var keyRow = UIContainers.horizontalFlow(Sizing.fill(100), Sizing.content())
-                .gap(6)
-                .child(this.keyButton)
-                .child(clear);
-        keyRow.verticalAlignment(VerticalAlignment.CENTER);
-        panel.child(keyRow);
-
-        this.conflictLabel = UIComponents.label(Component.empty())
-                .color(Color.ofArgb(0xFFFF8080));
-        panel.child(this.conflictLabel);
+        this.bindings.clear();
+        this.addBinding(panel, this.module.getKeyMapping());
 
         var settings = UIContainers.verticalFlow(Sizing.fill(100), Sizing.content()).gap(10);
+
+        if (this.module instanceof ReplayBufferModule) {
+            this.replayLabel = UIComponents.label(Component.empty()).color(Color.ofArgb(MenuOwoScreen.MUTED_TEXT));
+            this.replayLabel.horizontalSizing(Sizing.fill(100));
+            this.replayStatus = null;
+            settings.child(this.replayLabel);
+        }
 
         if (this.module.getSettings().isEmpty()) {
             settings.child(UIComponents.label(Component.translatable("cake.menu.no_settings"))
@@ -121,6 +117,14 @@ public final class ModuleDetailsScreen extends MenuOwoScreen {
 
             for (var setting : this.module.getSettings()) {
                 settings.child(setting.createControl());
+
+                if (this.module instanceof ReplayBufferModule replay) {
+                    for (var preset : replay.getPresets()) {
+                        if (preset.duration() == setting) {
+                            this.addBinding(settings, preset.key());
+                        }
+                    }
+                }
             }
         }
 
@@ -140,6 +144,16 @@ public final class ModuleDetailsScreen extends MenuOwoScreen {
         super.tick();
         this.updateServerLabel();
 
+        if (this.module instanceof ReplayBufferModule replay && this.replayLabel != null) {
+            var status = replay.getStatus();
+
+            if (status != this.replayStatus) {
+                this.replayStatus = status;
+                this.replayLabel.text(status == null ? Component.empty() : Component.translatable("cake.clip.status",
+                        status.encoder(), status.fps(), status.seconds(), status.memory()));
+            }
+        }
+
         if (this.enabledButton != null) {
             ModuleWidgets.updateEnabledButton(this.enabledButton, this.module);
         }
@@ -147,17 +161,14 @@ public final class ModuleDetailsScreen extends MenuOwoScreen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (this.capturingKey) {
+        if (this.capturingKey != null) {
             if (event.key() == InputConstants.KEY_ESCAPE) {
-                this.capturingKey = false;
+                this.capturingKey = null;
                 this.updateKeyButton();
                 return true;
             }
 
-            this.module.getKeyMapping().setKey(InputConstants.getKey(event));
-            this.minecraft.options.save();
-            this.capturingKey = false;
-            this.updateKeyButton();
+            this.assign(this.capturingKey, InputConstants.getKey(event));
             return true;
         }
 
@@ -170,33 +181,41 @@ public final class ModuleDetailsScreen extends MenuOwoScreen {
         this.minecraft.gui.setScreen(new ModMenuScreen(this.modules));
     }
 
-    private Component keyLabel() {
-        return this.module.getKeyMapping().isUnbound()
-                ? Component.translatable("cake.menu.unbound")
-                : this.module.getKeyMapping().getTranslatedKeyMessage();
+    private void addBinding(FlowLayout parent, KeyMapping mapping) {
+        var key = UIComponents.button(Component.empty(), button -> {
+            this.capturingKey = mapping;
+            this.updateKeyButton();
+        });
+        key.renderer(MenuOwoScreen.SECONDARY_BUTTON);
+        key.textShadow(false);
+        key.horizontalSizing(Sizing.expand(100));
+        var clear = UIComponents.button(Component.translatable("cake.menu.clear"), button -> this.assign(mapping, InputConstants.UNKNOWN));
+        clear.renderer(MenuOwoScreen.SECONDARY_BUTTON);
+        clear.textShadow(false);
+        clear.horizontalSizing(Sizing.fixed(56));
+        var row = UIContainers.horizontalFlow(Sizing.fill(100), Sizing.content()).gap(6).child(key).child(clear);
+        row.verticalAlignment(VerticalAlignment.CENTER);
+        var conflict = UIComponents.label(Component.empty()).color(Color.ofArgb(0xFFFF8080));
+        parent.child(row).child(conflict);
+        this.bindings.put(mapping, new Binding(key, conflict));
     }
 
-    private void startCapture() {
-        this.capturingKey = true;
-        this.updateKeyButton();
-    }
-
-    private void clearKeybind() {
-        this.capturingKey = false;
-        this.module.getKeyMapping().setKey(InputConstants.UNKNOWN);
+    private void assign(KeyMapping mapping, InputConstants.Key key) {
+        this.capturingKey = null;
+        mapping.setKey(key);
+        KeyMapping.resetMapping();
         this.minecraft.options.save();
         this.updateKeyButton();
     }
 
     private void updateKeyButton() {
-        if (this.keyButton == null) {
-            return;
-        }
-
-        this.keyButton.setMessage(this.capturingKey
-                ? Component.translatable("cake.menu.press_key")
-                : this.keyLabel());
-        this.updateConflictLabel();
+        this.bindings.forEach((mapping, binding) -> {
+            var label = mapping.isUnbound() ? Component.translatable("cake.menu.unbound") : mapping.getTranslatedKeyMessage();
+            binding.button.setMessage(this.capturingKey == mapping ? Component.translatable("cake.menu.press_key") : label);
+            var conflict = this.findConflict(mapping);
+            binding.conflict.text(conflict == null ? Component.empty()
+                    : Component.translatable("cake.menu.key_conflict", Component.translatable(conflict.getName())));
+        });
     }
 
     private void updateServerLabel() {
@@ -214,20 +233,7 @@ public final class ModuleDetailsScreen extends MenuOwoScreen {
         this.serverLabel.color(Color.ofArgb(available ? MenuOwoScreen.SERVER_ACCENT : MenuOwoScreen.MUTED_TEXT));
     }
 
-    private void updateConflictLabel() {
-        if (this.conflictLabel == null) {
-            return;
-        }
-
-        var conflict = this.findConflict();
-        this.conflictLabel.text(conflict == null
-                ? Component.empty()
-                : Component.translatable("cake.menu.key_conflict", Component.translatable(conflict.getName())));
-    }
-
-    private @Nullable KeyMapping findConflict() {
-        var keyMapping = this.module.getKeyMapping();
-
+    private @Nullable KeyMapping findConflict(KeyMapping keyMapping) {
         if (keyMapping.isUnbound()) {
             return null;
         }
@@ -241,5 +247,8 @@ public final class ModuleDetailsScreen extends MenuOwoScreen {
         }
 
         return null;
+    }
+
+    private record Binding(ButtonComponent button, LabelComponent conflict) {
     }
 }

@@ -34,7 +34,7 @@ public final class KeybindController {
     private final ModuleManager modules;
     private final PerformanceProfiler profiler;
     private final KeyMapping openMenuKey;
-    private final KeyMapping saveClipKey;
+    private final ReplayBufferModule replay;
     private final KeyMapping profileKey;
     private final Map<String, InputConstants.Key> legacyKeybinds;
     private boolean legacyKeybindsMigrated;
@@ -51,12 +51,7 @@ public final class KeybindController {
                 InputConstants.KEY_RSHIFT,
                 KeybindController.CATEGORY
         );
-        this.saveClipKey = new KeyMapping(
-                "key.cake.save_clip",
-                InputConstants.Type.KEYBOARD,
-                InputConstants.KEY_F9,
-                KeybindController.CATEGORY
-        );
+        this.replay = modules.getModule(ReplayBufferModule.class);
         this.profileKey = new KeyMapping(
                 "key.cake.profile",
                 InputConstants.Type.KEYBOARD,
@@ -72,7 +67,7 @@ public final class KeybindController {
 
     public void register() {
         KeyMappingHelper.registerKeyMapping(this.openMenuKey);
-        KeyMappingHelper.registerKeyMapping(this.saveClipKey);
+        this.replay.getPresets().forEach(preset -> KeyMappingHelper.registerKeyMapping(preset.key()));
         KeyMappingHelper.registerKeyMapping(this.profileKey);
 
         for (var module : this.modules.getModules()) {
@@ -92,7 +87,7 @@ public final class KeybindController {
 
         if (this.client.level == null) {
             KeybindController.drainKey(this.openMenuKey);
-            KeybindController.drainKey(this.saveClipKey);
+            this.replay.getPresets().forEach(preset -> KeybindController.drainKey(preset.key()));
 
             for (var module : this.modules.getModules()) {
                 KeybindController.drainKey(module.getKeyMapping());
@@ -133,12 +128,12 @@ public final class KeybindController {
             }
         }
 
-        if (this.saveClipKey.consumeClick() && this.canToggleFromScreen()) {
-            var module = this.modules.getModule(ReplayBufferModule.class);
-
-            if (module != null) {
-                module.saveClip();
+        for (var preset : this.replay.getPresets()) {
+            if (preset.key().consumeClick() && this.canToggleFromScreen()) {
+                this.replay.saveClip(preset);
             }
+
+            KeybindController.drainKey(preset.key());
         }
     }
 
