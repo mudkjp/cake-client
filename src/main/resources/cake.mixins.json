@@ -22,6 +22,7 @@
         "FingerprintSerializationMixin",
         "FingerprintTranslatableMixin",
         "GameRendererMixin",
+        "GlyphRenderStateMixin",
         "KeyMappingCategoryMixin",
         "LevelRendererMixin",
         "LibraryMixin",
