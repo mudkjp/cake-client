@@ -1,31 +1,24 @@
 package dev.mudkip.cake.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.mudkip.cake.module.PlayerPrefixes;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(EntityRenderer.class)
 public abstract class NameTagMixin {
-    @Inject(method = "getNameTag", at = @At("RETURN"), cancellable = true)
-    private void cake$decorateNameTag(Entity entity, CallbackInfoReturnable<Component> callback) {
-        if (!(entity instanceof Player player)) {
-            return;
+    @ModifyReturnValue(method = "getNameTag", at = @At("RETURN"))
+    private @Nullable Component cake$decorateNameTag(@Nullable Component original, Entity entity) {
+        if (original == null || !(entity instanceof Player player)) {
+            return original;
         }
 
-        var original = callback.getReturnValue();
-
-        if (original == null) {
-            return;
-        }
-
-        callback.setReturnValue(
-                PlayerPrefixes.decorate(original, player.getGameProfile(), false)
-        );
+        var name = PlayerPrefixes.decorate(original, player.getGameProfile(), false);
+        return player instanceof PlayerPrefixes.NameTagCache cache ? cache.cake$reuseNameTag(name) : name;
     }
 }

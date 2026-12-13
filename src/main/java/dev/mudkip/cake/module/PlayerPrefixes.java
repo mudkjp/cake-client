@@ -54,4 +54,8 @@ public final class PlayerPrefixes {
         return badge == null ? null : badge.suffix(profile);
         //?}
     }
+
+    public interface NameTagCache {
+        Component cake$reuseNameTag(Component name);
+    }
 }

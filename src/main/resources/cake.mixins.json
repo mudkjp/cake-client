@@ -11,6 +11,7 @@
         "ClientClockManagerMixin",
         "ClientLevelMixin",
         "ClientPacketListenerMixin",
+        "ClientPlayerMixin",
         "FingerprintBrandMixin",
         "FingerprintChannelAddonMixin",
         "FingerprintConnectionMixin",
