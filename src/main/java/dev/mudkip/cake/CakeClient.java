@@ -3,6 +3,7 @@ package dev.mudkip.cake;
 //? if !modrinth {
 import dev.mudkip.cake.badge.BadgeService;
 //?}
+import dev.mudkip.cake.mixin.LithiumBlockStateAccessor;
 import dev.mudkip.cake.module.HudModule;
 import dev.mudkip.cake.module.ModuleConfig;
 import dev.mudkip.cake.module.ModuleContext;
@@ -14,11 +15,14 @@ import dev.mudkip.cake.ui.HudTextCache;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.Blocks;
 
 public final class CakeClient implements ClientModInitializer {
     private static final Identifier HUD_ID = Identifier.fromNamespaceAndPath("cake", "hud");
@@ -32,6 +36,7 @@ public final class CakeClient implements ClientModInitializer {
     //? if !modrinth {
     private final BadgeService badge;
     //?}
+    private boolean warmBlockCachePending;
 
     public CakeClient() {
         this.client = Minecraft.getInstance();
@@ -58,6 +63,16 @@ public final class CakeClient implements ClientModInitializer {
         this.registerHud();
         this.bedwarsPractice.register();
         this.modules.load();
+
+        if (FabricLoader.getInstance().isModLoaded("lithium")) {
+            ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> this.warmBlockCachePending = true);
+            CommonLifecycleEvents.TAGS_LOADED.register((registries, clientSide) -> {
+                if (clientSide) {
+                    this.warmBlockCachePending = true;
+                }
+            });
+        }
+
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> this.modules.shutdown());
         //? if !modrinth {
@@ -98,6 +113,14 @@ public final class CakeClient implements ClientModInitializer {
 
     private void tick(Minecraft client) {
         HudTextCache.clear();
+
+        if (this.warmBlockCachePending && client.level != null) {
+            this.warmBlockCachePending = false;
+
+            if (!client.hasSingleplayerServer() && Blocks.AIR.defaultBlockState() instanceof LithiumBlockStateAccessor state) {
+                state.cake$getAllFlags();
+            }
+        }
 
         this.serverSession.update(client);
         //? if !modrinth {
