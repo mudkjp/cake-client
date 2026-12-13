@@ -2,6 +2,9 @@ package dev.mudkip.cake.module;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import dev.mudkip.cake.module.setting.BooleanSetting;
 import dev.mudkip.cake.module.setting.EnumSetting;
 import dev.mudkip.cake.module.setting.IntSetting;
@@ -15,13 +18,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.io.File;
+import java.nio.ByteOrder;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -74,18 +80,52 @@ public final class ScreenshotCompressionModule extends ClientModule {
     }
 
     public static void grab(Minecraft client, File workingDirectory, @Nullable String forceName, RenderTarget target, int downscaleFactor, CompressionOptions options, Consumer<Component> callback) {
-        Screenshot.takeScreenshot(target, downscaleFactor, nativeImage -> {
-            BufferedImage image;
-
-            try (nativeImage) {
-                image = ScreenshotCompressionModule.toBufferedImage(nativeImage);
+        var texture = target.getColorTexture();
+        var direct = downscaleFactor == 1 && texture != null && texture.getFormat() == GpuFormat.RGBA8_UNORM;
+        Consumer<NativeImage> save = image -> {
+            try {
+                var window = client.getWindow();
+                var screenWidth = window.getScreenWidth();
+                var screenHeight = window.getScreenHeight();
+                Util.ioPool().execute(() -> ScreenshotCompressionModule.process(
+                        workingDirectory, forceName, image, direct, screenWidth, screenHeight, options, callback
+                ));
+            } catch (RuntimeException exception) {
+                image.close();
+                ScreenshotCompressionModule.failed(callback, exception);
             }
+        };
 
-            var window = client.getWindow();
-            var screenWidth = window.getScreenWidth();
-            var screenHeight = window.getScreenHeight();
-            Util.ioPool().execute(() -> ScreenshotCompressionModule.process(workingDirectory, forceName, image, screenWidth, screenHeight, options, callback));
-        });
+        if (!direct) {
+            Screenshot.takeScreenshot(target, downscaleFactor, save);
+            return;
+        }
+
+        var width = target.width;
+        var height = target.height;
+        var bytes = Math.multiplyExact(Math.multiplyExact(width, height), Integer.BYTES);
+        var device = RenderSystem.getDevice();
+        var buffer = device.createBuffer(() -> "Cake screenshot", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, bytes);
+
+        try {
+            Runnable readback = () -> {
+                try {
+                    save.accept(ScreenshotCompressionModule.readImage(buffer, width, height));
+                } catch (Throwable throwable) {
+                    ScreenshotCompressionModule.failed(callback, throwable);
+                }
+            };
+
+            //? if >=26.4 {
+            device.createCommandEncoder().copyTextureToBuffer(texture, buffer, 0L, 0);
+            RenderSystem.queueFencedTask(readback);
+            //?} else {
+            device.createCommandEncoder().copyTextureToBuffer(texture, buffer, 0L, readback, 0);
+            //?}
+        } catch (Throwable throwable) {
+            buffer.close();
+            throw throwable;
+        }
     }
 
     public CompressionOptions createOptions() {
@@ -108,8 +148,32 @@ public final class ScreenshotCompressionModule extends ClientModule {
         );
     }
 
-    private static void process(File workingDirectory, @Nullable String forceName, BufferedImage source, int screenWidth, int screenHeight, CompressionOptions options, Consumer<Component> callback) {
+    private static NativeImage readImage(GpuBuffer buffer, int width, int height) {
+        NativeImage image = null;
+
+        try (buffer; var view = buffer.map(true, false)) {
+            image = new NativeImage(width, height, false);
+            var pixels = image.getPixelBytes();
+            pixels.put(0, view.data(), 0, pixels.capacity());
+            return image;
+        } catch (Throwable throwable) {
+            if (image != null) {
+                image.close();
+            }
+
+            throw throwable;
+        }
+    }
+
+    private static void process(File workingDirectory, @Nullable String forceName, NativeImage nativeImage, boolean flip,
+            int screenWidth, int screenHeight, CompressionOptions options, Consumer<Component> callback) {
         try {
+            BufferedImage source;
+
+            try (nativeImage) {
+                source = ScreenshotCompressionModule.toBufferedImage(nativeImage, flip);
+            }
+
             var saved = ScreenshotWriter.write(source, workingDirectory.toPath(), forceName, screenWidth, screenHeight, Util.getFilenameFormattedDateTime(), options);
 
             if (saved.fallbackCause() != null) {
@@ -119,17 +183,31 @@ public final class ScreenshotCompressionModule extends ClientModule {
             ScreenshotCompressionModule.LOGGER.info("Saved screenshot {} ({} bytes, {})", saved.path().getFileName(), saved.bytes(), saved.backend());
             callback.accept(ScreenshotCompressionModule.savedMessage(saved.path().toFile(), saved.bytes()));
         } catch (Throwable throwable) {
-            ScreenshotCompressionModule.LOGGER.error("Failed to save compressed screenshot", throwable);
-            callback.accept(Component.translatable("screenshot.failure", String.valueOf(throwable.getMessage())));
+            ScreenshotCompressionModule.failed(callback, throwable);
         }
     }
 
-    private static BufferedImage toBufferedImage(NativeImage nativeImage) {
+    private static void failed(Consumer<Component> callback, Throwable throwable) {
+        LOGGER.error("Failed to save compressed screenshot", throwable);
+        callback.accept(Component.translatable("screenshot.failure", String.valueOf(throwable.getMessage())));
+    }
+
+    private static BufferedImage toBufferedImage(NativeImage nativeImage, boolean flip) {
         var width = nativeImage.getWidth();
         var height = nativeImage.getHeight();
-        var pixels = nativeImage.getPixels();
+        var source = nativeImage.getPixelBytes().order(ByteOrder.nativeOrder()).asIntBuffer();
         var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        image.setRGB(0, 0, width, height, pixels, 0, width);
+        var pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+
+        for (var y = 0; y < height; y++) {
+            var sourceY = flip ? height - y - 1 : y;
+            source.get(sourceY * width, pixels, y * width, width);
+        }
+
+        for (var index = 0; index < pixels.length; index++) {
+            pixels[index] = ARGB.opaque(ARGB.fromABGR(pixels[index]));
+        }
+
         return image;
     }
 
