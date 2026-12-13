@@ -34,7 +34,8 @@
         "SoundBufferMixin",
         "TabListMixin",
         "TelemetryMixin",
-        "TelemetrySessionMixin"
+        "TelemetrySessionMixin",
+        "TextureSetupMixin"
     ],
     "injectors": {
         "defaultRequire": 1
