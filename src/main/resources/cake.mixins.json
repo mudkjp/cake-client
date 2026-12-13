@@ -35,6 +35,7 @@
         "MinecraftClientMixin",
         "MouseHandlerMixin",
         "NameTagMixin",
+        "ScoreboardMixin",
         "ScreenshotCompressionMixin",
         "SodiumVertexSerializerMixin",
         "SoundBufferMixin",
