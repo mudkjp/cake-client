@@ -10,6 +10,7 @@ import dev.mudkip.cake.module.ModuleManager;
 import dev.mudkip.cake.server.ServerMappings;
 import dev.mudkip.cake.server.ServerSession;
 import dev.mudkip.cake.server.bedwars.BedwarsPractice;
+import dev.mudkip.cake.ui.HudTextCache;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -88,11 +89,7 @@ public final class CakeClient implements ClientModInitializer {
                 continue;
             }
 
-            for (var line : hudModule.getText().split("\n")) {
-                if (line.isEmpty()) {
-                    continue;
-                }
-
+            for (var line : hudModule.getLines()) {
                 graphics.text(font, line, CakeClient.HUD_MARGIN, y, 0xFFFFFFFF, true);
                 y += font.lineHeight;
             }
@@ -100,6 +97,8 @@ public final class CakeClient implements ClientModInitializer {
     }
 
     private void tick(Minecraft client) {
+        HudTextCache.clear();
+
         this.serverSession.update(client);
         //? if !modrinth {
         this.badge.tick();
