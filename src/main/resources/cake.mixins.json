@@ -32,6 +32,7 @@
         "MouseHandlerMixin",
         "NameTagMixin",
         "ScreenshotCompressionMixin",
+        "SodiumVertexSerializerMixin",
         "SoundBufferMixin",
         "TabListMixin",
         "TelemetryMixin",
