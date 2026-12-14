@@ -14,6 +14,7 @@ import org.bytedeco.javacpp.BytePointer;
 import org.bytedeco.javacpp.DoublePointer;
 import org.bytedeco.javacpp.Pointer;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
@@ -25,6 +26,7 @@ import java.util.Set;
 
 final class ClipEncoder implements AutoCloseable {
     private static final int AUDIO_BIT_RATE = 160000;
+    private static final Logger LOGGER = LoggerFactory.getLogger(ClipEncoder.class);
     private final String name;
     private final AVCodecContext context;
     private final AVFrame frame;
@@ -54,7 +56,7 @@ final class ClipEncoder implements AutoCloseable {
         if (result < 0) {
             try (var message = new BytePointer(256L)) {
                 avutil.av_strerror(result, message, 256L);
-                throw new IllegalStateException(message.getString() + " (" + result + ")");
+                throw new IllegalStateException(message.limit(0).getString() + " (" + result + ")");
             }
         }
     }
@@ -106,21 +108,35 @@ final class ClipEncoder implements AutoCloseable {
         }
 
         for (var name : candidates) {
-            if (failed.contains(name) || avcodec.avcodec_find_encoder_by_name(name) == null) {
+            if (failed.contains(name)) {
+                continue;
+            }
+
+            if (avcodec.avcodec_find_encoder_by_name(name) == null) {
+                LOGGER.info("Replay: {} is missing from the loaded FFmpeg build", name);
                 continue;
             }
 
             var devices = name.endsWith("_vaapi") ? ClipEncoder.renderNodes() : List.of("");
+
+            if (devices.isEmpty()) {
+                LOGGER.info("Replay: no DRM render nodes visible for {}", name);
+            }
 
             for (var device : devices) {
                 var encoder = new ClipEncoder(name);
 
                 try {
                     encoder.configure(width, height, settings, device);
+
+                    if (name.startsWith("lib") && preference != ClipEncoderPreference.SOFTWARE) {
+                        LOGGER.warn("Replay: hardware encoding unavailable, using CPU encoder {} at {}x{} {} FPS", name, width, height, settings.fps());
+                    }
+
                     return encoder;
                 } catch (RuntimeException error) {
                     encoder.close();
-                    LoggerFactory.getLogger(ClipEncoder.class).debug("Cannot use {} {}", name, device, error);
+                    LOGGER.info("Replay: cannot initialize {} on {}: {}", name, device.isEmpty() ? "default device" : device, error.getMessage());
                 }
             }
         }
@@ -132,7 +148,8 @@ final class ClipEncoder implements AutoCloseable {
         try (var nodes = Files.list(Path.of("/dev/dri"))) {
             return nodes.filter(node -> node.getFileName().toString().startsWith("renderD"))
                     .map(Path::toString).sorted().toList();
-        } catch (IOException ignored) {
+        } catch (IOException error) {
+            LOGGER.info("Replay: cannot list DRM devices: {}", error.getMessage());
             return List.of();
         }
     }
@@ -304,7 +321,7 @@ final class ClipEncoder implements AutoCloseable {
 
     private void option(String key, String value) {
         if (avutil.av_opt_set(this.context, key, value, avutil.AV_OPT_SEARCH_CHILDREN) < 0) {
-            LoggerFactory.getLogger(ClipEncoder.class).debug("{} does not support {}={}", this.name, key, value);
+            LOGGER.debug("{} does not support {}={}", this.name, key, value);
         }
     }
 

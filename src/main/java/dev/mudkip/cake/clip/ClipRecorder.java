@@ -261,7 +261,9 @@ public final class ClipRecorder {
 
                     history.nextEncoder();
                     var sampled = System.nanoTime();
-                    message(Component.translatable("cake.clip.started", video.getName(), this.width, this.height, this.settings.fps));
+                    var fallback = video.getName().startsWith("lib") && this.settings.encoder != ClipEncoderPreference.SOFTWARE;
+                    message(Component.translatable(fallback ? "cake.clip.software_fallback" : "cake.clip.started",
+                            video.getName(), this.width, this.height, this.settings.fps));
 
                     if (this.frames == null) {
                         client.execute(() -> this.attach(worker));

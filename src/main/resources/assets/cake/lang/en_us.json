@@ -154,6 +154,7 @@
   "cake.clip.busy": "The clip save queue is full.",
   "cake.clip.downloading": "Downloading the replay libraries for this platform...",
   "cake.clip.started": "Replay: %s, %s×%s at up to %s FPS.",
+  "cake.clip.software_fallback": "Replay: hardware unavailable. Using CPU encoder %s, %s×%s at up to %s FPS. If frames skip, try H.264 or a lower resolution.",
   "cake.clip.status": "%s · %s FPS · %ss buffered · %s MiB",
   "cake.clip.recovering": "%s failed. Trying another encoder. Clips spanning the change will be saved in parts.",
   "cake.clip.source_failed": "Replay audio source unavailable: %s. No substitute source will be used.",
