@@ -10,3 +10,4 @@ A client-side Minecraft mod.
 
 ## Versions
 - 26.3 (Fabric)
+- 26.4 (Fabric)
