@@ -25,10 +25,11 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayDeque;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
 final class FrameCapture implements AutoCloseable {
+    private static final int READBACK_SLOTS = 6;
     //? if >=26.4 {
     private static final RenderPipeline NV12 = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath("cake", "pipeline/replay"))
@@ -43,14 +44,16 @@ final class FrameCapture implements AutoCloseable {
     private final GpuTextureView view;
     private final ArrayDeque<GpuBuffer> free;
     private final ConcurrentLinkedQueue<Frame> returned;
-    private final AtomicReference<Frame> pending;
+    private final ConcurrentLinkedQueue<Frame> pending;
+    private final AtomicInteger dropped;
     private final boolean packed;
     private final long interval;
     private long next;
     private long period;
     private long window;
     private int submitted;
-    private int replaced;
+    private int overloadedWindows;
+    private volatile long latest;
     private boolean closed;
     private volatile @Nullable Throwable failure;
 
@@ -58,7 +61,8 @@ final class FrameCapture implements AutoCloseable {
         this.consumer = consumer;
         this.interval = 1_000_000_000L / fps;
         this.period = this.interval;
-        this.pending = new AtomicReference<>();
+        this.pending = new ConcurrentLinkedQueue<>();
+        this.dropped = new AtomicInteger();
         this.returned = new ConcurrentLinkedQueue<>();
         this.free = new ArrayDeque<>();
         var device = RenderSystem.getDevice();
@@ -78,7 +82,7 @@ final class FrameCapture implements AutoCloseable {
         this.view = device.createTextureView(this.texture);
 
         try {
-            for (var index = 0; index < 3; index++) {
+            for (var index = 0; index < READBACK_SLOTS; index++) {
                 this.free.add(device.createBuffer(() -> "Cake readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, columns * rows * 4L + 64L));
             }
         } catch (Throwable error) {
@@ -97,19 +101,37 @@ final class FrameCapture implements AutoCloseable {
             var now = System.nanoTime();
 
             if (now - this.window >= 1_000_000_000L) {
-                if (adaptive && this.submitted > 5 && this.replaced * 5 > this.submitted) {
-                    this.period = Math.min(66_666_667L, this.period * 5 / 4);
-                } else if (!adaptive || this.replaced == 0) {
-                    this.period = adaptive ? Math.max(this.interval, this.period * 9 / 10) : this.interval;
+                var discarded = this.dropped.getAndSet(0);
+                var overloaded = adaptive && this.submitted > 5 && discarded * 5 > this.submitted;
+                this.overloadedWindows = overloaded ? this.overloadedWindows + 1 : 0;
+
+                if (!adaptive) {
+                    this.period = this.interval;
+                } else if (this.overloadedWindows >= 2) {
+                    this.period = Math.min(this.interval * 2, this.period * 5 / 4);
+                    this.overloadedWindows = 0;
+                } else if (discarded == 0 && this.submitted > 5) {
+                    this.period = Math.max(this.interval, this.period * 9 / 10);
                 }
 
                 this.window = now;
                 this.submitted = 0;
-                this.replaced = 0;
             }
 
-            if (now + this.period / 8 < this.next || this.free.isEmpty() || target.getColorTextureView() == null) {
+            if (now + this.period / 8 < this.next || target.getColorTextureView() == null) {
                 return;
+            }
+
+            if (this.free.isEmpty()) {
+                var oldest = this.pending.peek();
+
+                if (oldest == null || now - oldest.timestamp < this.interval * 3 || !this.pending.remove(oldest)) {
+                    return;
+                }
+
+                this.dropped.incrementAndGet();
+                oldest.view.close();
+                this.free.add(oldest.buffer);
             }
 
             this.next = this.next == 0L || now - this.next >= this.period ? now + this.period : this.next + this.period;
@@ -147,7 +169,15 @@ final class FrameCapture implements AutoCloseable {
             throw new IllegalStateException("GPU capture failed", this.failure);
         }
 
-        return this.pending.getAndSet(null);
+        var frame = this.pending.poll();
+
+        while (frame != null && this.latest - frame.timestamp > this.interval * 3) {
+            this.release(frame);
+            this.dropped.incrementAndGet();
+            frame = this.pending.poll();
+        }
+
+        return frame;
     }
 
     void release(Frame frame) {
@@ -157,10 +187,9 @@ final class FrameCapture implements AutoCloseable {
     @Override
     public void close() {
         this.closed = true;
-        var frame = this.pending.getAndSet(null);
 
-        if (frame != null) {
-            this.release(frame);
+        while (!this.pending.isEmpty()) {
+            this.release(this.pending.remove());
         }
 
         this.recycle();
@@ -178,13 +207,8 @@ final class FrameCapture implements AutoCloseable {
 
         try {
             var frame = new Frame(buffer, buffer.map(true, false), timestamp, this.packed);
-            var stale = this.pending.getAndSet(frame);
-
-            if (stale != null) {
-                this.release(stale);
-                this.replaced++;
-            }
-
+            this.latest = timestamp;
+            this.pending.add(frame);
             LockSupport.unpark(this.consumer);
         } catch (Throwable error) {
             this.free.add(buffer);

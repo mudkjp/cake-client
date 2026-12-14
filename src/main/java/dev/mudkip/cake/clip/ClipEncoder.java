@@ -144,7 +144,7 @@ final class ClipEncoder implements AutoCloseable {
         return this.context;
     }
 
-    void video(FrameCapture.Frame capture, long nanos, ReplayHistory history) {
+    void copyVideo(FrameCapture.Frame capture) {
         var width = this.context.width();
         var height = this.context.height();
         var format = capture.packed() ? avutil.AV_PIX_FMT_NV12 : avutil.AV_PIX_FMT_RGBA;
@@ -178,7 +178,9 @@ final class ClipEncoder implements AutoCloseable {
                 check(swscale.sws_scale(this.converter, this.source.data(), this.source.linesize(), 0, height, this.frame.data(), this.frame.linesize()));
             }
         }
+    }
 
+    void video(long nanos, ReplayHistory history) {
         var input = this.frame;
 
         if (this.context.pix_fmt() == avutil.AV_PIX_FMT_VAAPI) {
@@ -266,11 +268,12 @@ final class ClipEncoder implements AutoCloseable {
 
             switch (this.name) {
                 case "libx264", "libx265" -> {
-                    this.option("preset", "veryfast");
+                    this.option("preset", this.name.equals("libx265") ? "ultrafast" : "superfast");
                     this.option("tune", "zerolatency");
 
                     if (this.name.equals("libx265")) {
-                        this.option("x265-params", "pools=2:frame-threads=1:open-gop=0");
+                        var workers = Math.clamp(Runtime.getRuntime().availableProcessors() / 3, 2, 6);
+                        this.option("x265-params", "pools=" + workers + ":frame-threads=2:open-gop=0");
                     }
                 }
                 case "libsvtav1" -> {

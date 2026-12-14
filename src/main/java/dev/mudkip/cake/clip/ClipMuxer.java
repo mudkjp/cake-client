@@ -9,6 +9,7 @@ import org.bytedeco.ffmpeg.avutil.AVDictionary;
 import org.bytedeco.ffmpeg.global.avcodec;
 import org.bytedeco.ffmpeg.global.avformat;
 import org.bytedeco.ffmpeg.global.avutil;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -87,6 +88,9 @@ final class ClipMuxer {
     private static void packets(AVFormatContext output, ReplayHistory.Snapshot clip) {
         var packet = avcodec.av_packet_alloc();
         var samples = clip.samples();
+        var frames = 0;
+        var longest = 0L;
+        var longestAt = 0L;
 
         try {
             for (var index = 0; index < samples.size(); index++) {
@@ -107,12 +111,26 @@ final class ClipMuxer {
                             break;
                         }
                     }
+
+                    var visible = duration - Math.max(0L, clip.start() - sample.pts);
+
+                    if (visible > 0L) {
+                        frames++;
+
+                        if (visible > longest) {
+                            longest = visible;
+                            longestAt = Math.max(0L, sample.pts - clip.start());
+                        }
+                    }
                 }
 
                 packet.duration(Math.max(1L, duration));
                 avcodec.av_packet_rescale_ts(packet, ReplayHistory.CLOCK, stream.time_base());
                 ClipEncoder.check(avformat.av_interleaved_write_frame(output, packet));
             }
+
+            LoggerFactory.getLogger(ClipMuxer.class).info("Replay timing: {} frames in {} ms, longest frame {} ms at {} ms",
+                    frames, (clip.end() - clip.start()) / 1000L, longest / 1000L, longestAt / 1000L);
         } finally {
             avcodec.av_packet_free(packet);
         }

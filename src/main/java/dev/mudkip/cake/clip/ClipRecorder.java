@@ -279,14 +279,18 @@ public final class ClipRecorder {
 
                         if (frame != null) {
                             try {
-                                video.video(frame, frame.timestamp() - this.epoch, history);
+                                try {
+                                    video.copyVideo(frame);
+                                } finally {
+                                    capture.release(frame);
+                                }
+
+                                video.video(frame.timestamp() - this.epoch, history);
                             } catch (RuntimeException error) {
                                 LOGGER.warn("Replay encoder {} failed", video.getName(), error);
                                 rejected.add(video.getName());
                                 message(Component.translatable("cake.clip.recovering", video.getName()));
                                 break;
-                            } finally {
-                                capture.release(frame);
                             }
                         }
 
