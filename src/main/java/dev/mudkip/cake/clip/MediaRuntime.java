@@ -3,6 +3,7 @@ package dev.mudkip.cake.clip;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 import org.bytedeco.javacpp.Loader;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URI;
@@ -77,7 +78,26 @@ final class MediaRuntime {
             FabricLauncherBase.getLauncher().addToClassPath(target, "org.bytedeco.");
         }
 
+        MediaRuntime.loadVideoDrivers(platform);
         MediaRuntime.ready = true;
+    }
+
+    @SuppressWarnings("restricted")
+    private static void loadVideoDrivers(String platform) {
+        if (!platform.startsWith("linux-") || !Files.exists(Path.of("/.flatpak-info"))) {
+            return;
+        }
+
+        var architecture = platform.equals("linux-arm64") ? "aarch64" : "x86_64";
+        var directory = Path.of("/usr/lib", architecture + "-linux-gnu");
+
+        try {
+            System.load(directory.resolve("libdrm.so.2").toString());
+            System.load(directory.resolve("libva.so.2").toString());
+            System.load(directory.resolve("libva-drm.so.2").toString());
+        } catch (UnsatisfiedLinkError error) {
+            LoggerFactory.getLogger(MediaRuntime.class).warn("Cannot preload Flatpak video libraries", error);
+        }
     }
 
     private static boolean matches(Path path, String expected) throws Exception {
