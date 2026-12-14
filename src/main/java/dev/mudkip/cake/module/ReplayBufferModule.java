@@ -1,6 +1,7 @@
 package dev.mudkip.cake.module;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.mudkip.cake.KeybindController;
 import dev.mudkip.cake.clip.ClipAudioSource;
@@ -22,7 +23,7 @@ public final class ReplayBufferModule extends ClientModule {
     private final EnumSetting<ClipCodec> codec;
     private final EnumSetting<ClipFps> fps;
     private final EnumSetting<ClipResolution> resolution;
-    private final IntSetting quality;
+    private final IntSetting bitrate;
     private final EnumSetting<ClipEncoderPreference> encoder;
     private final EnumSetting<ClipAudioSource> audio;
     private final BooleanSetting microphone;
@@ -39,7 +40,7 @@ public final class ReplayBufferModule extends ClientModule {
         this.encoder = this.enumSetting("encoder", ClipEncoderPreference.class, ClipEncoderPreference::getDisplayName, ClipEncoderPreference.AUTO);
         this.fps = this.enumSetting("fps", ClipFps.class, ClipFps::getDisplayName, ClipFps.FPS60);
         this.resolution = this.enumSetting("resolution", ClipResolution.class, ClipResolution::getDisplayName, ClipResolution.P1080);
-        this.quality = this.intSetting("quality", 18, 30, 24, "");
+        this.bitrate = this.intSetting("bitrate", 1, 100, 5, " Mbps");
         this.adaptive = this.booleanSetting("adaptive", true);
         this.memory = this.intSetting("memory", 64, 1024, 512, " MiB");
         this.recorder = new ClipRecorder(context.client());
@@ -66,6 +67,11 @@ public final class ReplayBufferModule extends ClientModule {
             settings.addProperty("audio", settings.get("audio").getAsBoolean() ? "MINECRAFT" : "OFF");
         }
 
+        if (settings != null && !settings.has("bitrate") && settings.get("target_size") instanceof JsonPrimitive size
+                && size.isNumber() && size.getAsInt() > 0) {
+            settings.addProperty("bitrate", Math.round(size.getAsDouble() * 8 / 31 - 0.16D));
+        }
+
         super.fromJson(json);
     }
 
@@ -85,7 +91,7 @@ public final class ReplayBufferModule extends ClientModule {
         }
 
         var settings = new ClipRecorder.Settings(this.codec.getValue(), this.encoder.getValue(), this.resolution.getValue(),
-                this.fps.getValue().getValue(), this.quality.getValue());
+                this.fps.getValue().getValue(), this.bitrate.getValue());
         this.recorder.tick(settings, duration, this.memory.getValue(), this.adaptive.getValue());
     }
 

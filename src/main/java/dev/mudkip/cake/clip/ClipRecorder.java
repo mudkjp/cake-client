@@ -393,7 +393,7 @@ public final class ClipRecorder {
         }
     }
 
-    public record Settings(ClipCodec codec, ClipEncoderPreference encoder, ClipResolution resolution, int fps, int quality) {
+    public record Settings(ClipCodec codec, ClipEncoderPreference encoder, ClipResolution resolution, int fps, int bitrate) {
     }
 
     public record Status(String encoder, long fps, long seconds, long memory) {

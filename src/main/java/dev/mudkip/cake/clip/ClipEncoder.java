@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 
 final class ClipEncoder implements AutoCloseable {
+    private static final int AUDIO_BIT_RATE = 160000;
     private final String name;
     private final AVCodecContext context;
     private final AVFrame frame;
@@ -63,7 +64,7 @@ final class ClipEncoder implements AutoCloseable {
 
         try {
             var context = encoder.context;
-            context.sample_fmt(avutil.AV_SAMPLE_FMT_FLTP).sample_rate(48000).bit_rate(160000L);
+            context.sample_fmt(avutil.AV_SAMPLE_FMT_FLTP).sample_rate(48000).bit_rate(AUDIO_BIT_RATE);
             context.time_base().num(1).den(48000);
             avutil.av_channel_layout_default(context.ch_layout(), 2);
             encoder.open();
@@ -115,7 +116,7 @@ final class ClipEncoder implements AutoCloseable {
                 var encoder = new ClipEncoder(name);
 
                 try {
-                    encoder.configure(width, height, settings.fps(), settings.quality(), device);
+                    encoder.configure(width, height, settings, device);
                     return encoder;
                 } catch (RuntimeException error) {
                     encoder.close();
@@ -226,7 +227,9 @@ final class ClipEncoder implements AutoCloseable {
         check(avcodec.avcodec_open2(this.context, avcodec.avcodec_find_encoder_by_name(this.name), (AVDictionary) null));
     }
 
-    private void configure(int width, int height, int fps, int quality, String device) {
+    private void configure(int width, int height, ClipRecorder.Settings settings, String device) {
+        var fps = settings.fps();
+        var rate = settings.bitrate() * 1_000_000L;
         var software = this.name.startsWith("lib");
         var format = software ? avutil.AV_PIX_FMT_YUV420P : avutil.AV_PIX_FMT_NV12;
         var context = this.context;
@@ -235,28 +238,20 @@ final class ClipEncoder implements AutoCloseable {
         context.time_base().num(1).den(90000);
         context.framerate().num(fps).den(1);
         context.colorspace(avutil.AVCOL_SPC_BT709).color_range(avutil.AVCOL_RANGE_MPEG);
-        var rate = (long) (width * (double) height * fps * 0.065D * Math.pow(2.0D, (24 - quality) / 6.0D));
-        context.bit_rate(software ? 0L : Math.max(500000L, rate));
-        var quantizer = Integer.toString(quality);
+        context.bit_rate(rate).rc_max_rate(rate * 11 / 10).rc_buffer_size((int) rate);
 
         if (this.name.endsWith("_vaapi")) {
             this.vaapi(device);
             this.option("async_depth", "1");
-            this.option("rc_mode", "CQP");
-            this.option("qp", quantizer);
-            context.bit_rate(0L);
         } else if (this.name.endsWith("_nvenc")) {
             this.option("preset", "p4");
             this.option("tune", "ll");
             this.option("rc", "vbr");
-            this.option("cq", quantizer);
             this.option("zerolatency", "1");
             this.option("forced-idr", "1");
-            context.bit_rate(0L);
         } else if (this.name.endsWith("_qsv")) {
             this.option("async_depth", "1");
             this.option("preset", "veryfast");
-            context.global_quality(quality).bit_rate(0L);
         } else if (this.name.endsWith("_videotoolbox")) {
             this.option("realtime", "1");
             this.option("allow_sw", "0");
@@ -264,8 +259,6 @@ final class ClipEncoder implements AutoCloseable {
             this.option("usage", "lowlatency");
             this.option("quality", "balanced");
         } else {
-            this.option("crf", quantizer);
-
             switch (this.name) {
                 case "libx264", "libx265" -> {
                     this.option("preset", this.name.equals("libx265") ? "ultrafast" : "superfast");
