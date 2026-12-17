@@ -1,5 +1,6 @@
 package dev.mudkip.cake.module;
 
+import dev.mudkip.cake.module.modules.VisibleBarriersModule;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -74,6 +75,7 @@ public final class ModuleManager {
         this.register(new FullBrightModule(context));
         this.register(new TimeChangerModule(context));
         this.register(new BlockOutlineModule(context));
+        this.register(new VisibleBarriersModule(context));
         this.register(new CleanScoreboardModule(context));
         this.register(new StarLevelsModule(context));
         this.register(new NickDetectorModule(context));

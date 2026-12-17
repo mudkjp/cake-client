@@ -4,6 +4,7 @@
     "compatibilityLevel": "JAVA_21",
     "package": "dev.mudkip.cake.mixin",
     "client": [
+        "BarrierBlockMixin",
         "CameraMixin",
         "ChannelMixin",
         "CleanScoreboardMixin",
@@ -35,6 +36,7 @@
         "ListenerMixin",
         "LithiumBlockStateAccessor",
         "MinecraftClientMixin",
+        "ModelGroupCollectorMixin",
         "MouseHandlerMixin",
         "NameTagMixin",
         "ScoreboardMixin",

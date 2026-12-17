@@ -1,0 +1,58 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:item/barrier",
+    "tint": "cake:block/visible_barrier",
+    "icon": "cake:block/barrier_icon"
+  },
+  "elements": [
+    {
+      "from": [-0.03125, 0, 0],
+      "to": [16.03125, 16, 16],
+      "faces": {
+        "west": { "texture": "#tint", "cullface": "west" },
+        "east": { "texture": "#tint", "cullface": "east" }
+      }
+    },
+    {
+      "from": [0, -0.03125, 0],
+      "to": [16, 16.03125, 16],
+      "faces": {
+        "down": { "texture": "#tint", "cullface": "down" },
+        "up": { "texture": "#tint", "cullface": "up" }
+      }
+    },
+    {
+      "from": [0, 0, -0.03125],
+      "to": [16, 16, 16.03125],
+      "faces": {
+        "north": { "texture": "#tint", "cullface": "north" },
+        "south": { "texture": "#tint", "cullface": "south" }
+      }
+    },
+    {
+      "from": [-0.0625, 0, 0],
+      "to": [16.0625, 16, 16],
+      "faces": {
+        "west": { "texture": "#icon", "cullface": "west" },
+        "east": { "texture": "#icon", "cullface": "east" }
+      }
+    },
+    {
+      "from": [0, -0.0625, 0],
+      "to": [16, 16.0625, 16],
+      "faces": {
+        "down": { "texture": "#icon", "cullface": "down" },
+        "up": { "texture": "#icon", "cullface": "up" }
+      }
+    },
+    {
+      "from": [0, 0, -0.0625],
+      "to": [16, 16, 16.0625],
+      "faces": {
+        "north": { "texture": "#icon", "cullface": "north" },
+        "south": { "texture": "#icon", "cullface": "south" }
+      }
+    }
+  ]
+}
